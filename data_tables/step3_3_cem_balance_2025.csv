@@ -1,0 +1,8 @@
+covariate,covariate_label,smd_before,smd_after,abs_before,abs_after,n_treated,n_control_pool,n_treated_matched,n_control_units,n_control_weighted,legend_before,legend_after
+H_base_m,Initial height,0.15145879991125522,0.02549770125046235,0.15145879991125522,0.02549770125046235,5828,24991,5152,24134,5152.0,"Before CEM (treated n = 5,828)","CEM weighted (treated n = 5,152, control n = 5,152)"
+V_base_m3,Initial crown volume,-0.11290314779957285,-0.017665602800276355,0.11290314779957285,0.017665602800276355,5828,24991,5152,24134,5152.0,"Before CEM (treated n = 5,828)","CEM weighted (treated n = 5,152, control n = 5,152)"
+bldg_base,Baseline building cover (20 m),0.040534391085082895,-0.024815582167675872,0.040534391085082895,0.024815582167675872,5828,24991,5152,24134,5152.0,"Before CEM (treated n = 5,828)","CEM weighted (treated n = 5,152, control n = 5,152)"
+svf_base,Baseline sky view factor,-0.0423463605169285,-0.011309511443069433,0.0423463605169285,0.011309511443069433,5828,24991,5152,24134,5152.0,"Before CEM (treated n = 5,828)","CEM weighted (treated n = 5,152, control n = 5,152)"
+pave_base,Baseline pavement share,0.3263644090514334,0.07852241112104562,0.3263644090514334,0.07852241112104562,5828,24991,5152,24134,5152.0,"Before CEM (treated n = 5,828)","CEM weighted (treated n = 5,152, control n = 5,152)"
+LCZ,LCZ class,-0.15742193588153885,0.0,0.15742193588153885,0.0,5828,24991,5152,24134,5152.0,"Before CEM (treated n = 5,828)","CEM weighted (treated n = 5,152, control n = 5,152)"
+func_group,Functional group,-0.06653649333385084,0.0,0.06653649333385084,0.0,5828,24991,5152,24134,5152.0,"Before CEM (treated n = 5,828)","CEM weighted (treated n = 5,152, control n = 5,152)"
