@@ -1,0 +1,5 @@
+Threshold_m3_per_m2,Control_n,Treated_n,Intermediate_n,Total_n,Control_pct,Treated_pct,SMD_H2002,SMD_BD2002,Abs_SMD_sum,Verdict,Selected,Delta_Abs_SMD_vs_best
+0.01,24358,9130,125,33613,72.47,27.16,0.2626,1.1421,1.4046,largest Treated group,False,0.0053
+0.03,24671,8818,124,33613,73.4,26.23,0.2629,1.1599,1.4228,,False,0.0235
+0.05,24924,8491,198,33613,74.15,25.26,0.2641,1.1629,1.427,pre-specified threshold used for the figures,True,0.0277
+0.1,25821,7451,341,33613,76.82,22.17,0.2726,1.1267,1.3993,lowest total |SMD|,False,0.0

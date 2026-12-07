@@ -1,0 +1,5 @@
+stage,Control,Treated,total,removed_Control,removed_Treated,removed_total,pct_removed_Control,pct_removed_Treated,ratio_Control_Treated,entry_Control,entry_Treated
+cohort inside boundary,24358,9130,33488,0,0,0,0.0,0.0,2.6679,24358,9130
+outside 150 m of a stream,24346,9127,33473,12,3,15,0.0493,0.0329,2.6675,24358,9130
+outside 100 m of the LYNX line,24346,9127,33473,12,3,15,0.0493,0.0329,2.6675,24358,9130
+"overstory check, all years",24216,9119,33335,142,11,153,0.583,0.1205,2.6556,24358,9130

@@ -865,7 +865,7 @@ def main():
                 log(f"  vector {y} + 2017 roads: cached")
                 continue
             pave, cov = vector_year(df, y, bb,
-                                    imp_paths=IMPERV[y] + IMPERV[2017][:2])
+                                    imp_paths=IMPERV[y])  # no future-year graft
             np.savez(f, pave=pave, cov=cov)
             log(f"  vector {y} + 2017 roads: mean pavement {np.nanmean(pave):.3f}")
 
@@ -980,6 +980,9 @@ def main():
         out["pct_pavement_2002_raw"] = np.nan
         out["pct_pavement_2002_lidar"] = np.nan
         out["pct_pavement_2002"] = np.nan
+        if out["Tree_ID"].duplicated().any():
+            die(f"duplicate Tree_ID in the stressor table "
+                f"({int(out.Tree_ID.duplicated().sum()):,})")
         out.to_csv(OUT_CSV, index=False, encoding="utf-8")
         log(f"table: {OUT_CSV} ({len(out):,} rows x {out.shape[1]} columns)")
 

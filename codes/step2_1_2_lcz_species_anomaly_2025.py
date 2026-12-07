@@ -15,10 +15,55 @@ Audit notes on the earlier Phase 2 code (kept here so the fixes are traceable):
     unknown genus was labelled "Large Hardwoods", and its table sent Acer to
     group 2 but Magnolia and Betula to group 3 (conifers).  Both are fixed
     below: unmatched stays 0 and the genus table is explicit.
+  * fig_lcz_trajectories averaged whatever trees were measured in each year,
+    so the 2025 height point fell because 2025 covers 25,171 crowns against
+    11,218 in 2023 and the newly covered crowns are shorter: 11.11 m on the
+    2025-only pool against 14.31 m on the closed panel.  The panel is now a
+    closed longitudinal sample with equal-n classes, and every step rises.
+  * The 2002 height layer is not plotted.  It holds 1,441 distinct values
+    across 33,488 crowns (mean 5.2 m, r = 0.02 with crown area, mean 5.4 m
+    even above crowns measured at 23 m in 2007), so it is a near-uniform
+    stand-level field, not a per-crown measurement.
+  * The 2023 crown-volume step survives the closed panel and is flagged: the
+    re-derived hulls read a median 0.80 of the 2017 implied crown area on the
+    same trees and the height ratio is 1.10, which reproduces the mean volume
+    ratio (43.67 -> 36.59 m3), so it is a hull-product difference rather
+    than a growth decline.
+  * 2025 crown volume is not plotted, and no value is invented for it.  The
+    2025 CHM gives a real per-stem height (H_2025_m, used in panel a), but
+    there is no per-tree 2025 crown.  `area_sqm_2025` in the harmonized table
+    is the 2002 crown area for all 33,613 rows, and the 2025 crown layer
+    (Mecklenburg_tree_crowns_NoBuildings_Min2m_ByNPA_2025.gpkg) is a
+    canopy-patch segmentation: layer-wide median 78-111 m2 against a 10 m2
+    median 2002 crown, and 118 m2 for the patch that holds a stem.  Filling
+    height x patch area x 0.2215 gives 442 m3 at the median stem against
+    8.2 m3 in 2023, a median per-tree ratio of 37.6, so it measures a canopy
+    patch, not a tree crown.  The
+    3D hull layer (Charlotte_Master_Cohort_ConvexHull_Vols.shp) stops at 2023.
+    Codes/step2_1_3_vol_2025_from_crowns.py records the rejected computation
+    and its evidence in step2_1_2025_crown_volume_measured.csv.
   * The old species join used the nearest street tree with no distance limit,
     so a crown could inherit the species of a tree hundreds of metres away.
     The join is now limited to the crown's own radius (3.05-12.2 m) and is
     one-to-one, so no street tree labels two crowns.
+  * The Step 2.2 figure has been through three failure modes of a screening
+    chart.  It first put the anchored-cohort totals (24,358 Control against 9,130
+    Treated) on a count axis, where no Treated screening step could be seen and
+    the 2.67:1 gap read like a size-balanced contrast; counting only the stems
+    each check removes (0, 138) then made the bars too small to read.  A single
+    equal-n panel fixed the scale but not the sample: requiring a measured height
+    in all five flights left 327 Treated stems and a -0.15 m step at 2017-2023.
+    An equal-n panel of 2,021 stems per group then still averaged each year over
+    whichever stems that flight measured (1,231 in 2012 against 867 in 2017), so
+    the 2012-2017 Treated segment read 12.14 -> 12.16 m and looked flat even
+    though the 643 stems measured in both years rose 11.21 -> 12.29 m (+1.08 m).
+    Every comparison is now within-stem: a stem enters an interval only with a
+    measured height at both flights, any pair whose signed change falls below
+    -1.0 m is dropped from that interval (topping/pruning, applied where it
+    happens rather than to the stem's whole record), and Control is cut to the
+    Treated count of that interval, so each interval is read at equal n.
+    Panel (a) shows the mean at both ends of every interval, panel (b) the signed
+    change; nothing is imputed and every stem keeps its 2002 Tree_ID.
 
 Inputs (read only, no drive-wide scanning)
   H:\MYPHDRESEARCHOUTPUTS\ravi1\data_tables\step1_3_full_buffer_stressors_2002_2025.csv
@@ -32,7 +77,9 @@ Inputs (read only, no drive-wide scanning)
 
 Outputs
   H:\MYPHDRESEARCHOUTPUTS\ravi1\data_tables\step2_1_lcz_species_2025.csv
+  H:\MYPHDRESEARCHOUTPUTS\ravi1\data_tables\step2_1_lcz_trajectory_panel_2025.csv
   H:\MYPHDRESEARCHOUTPUTS\ravi1\data_tables\step2_2_validated_cohort_2025.csv
+  H:\MYPHDRESEARCHOUTPUTS\ravi1\data_tables\step2_2_anomaly_retention_2025.csv
   H:\MYPHDRESEARCHOUTPUTS\ravi1\figures_rse\step2_1_lcz_distribution_2025.jpg
   H:\MYPHDRESEARCHOUTPUTS\ravi1\figures_rse\step2_1_lcz_trajectories_2025.jpg
   H:\MYPHDRESEARCHOUTPUTS\ravi1\figures_rse\step2_1_species_functional_groups_2025.jpg
@@ -87,7 +134,11 @@ CHM = {
 }
 
 OUT_21 = os.path.join(TABLES, "step2_1_lcz_species_2025.csv")
+OUT_FUNC = os.path.join(TABLES, "step2_1_funcgroup_panel_2025.csv")
 OUT_22 = os.path.join(TABLES, "step2_2_validated_cohort_2025.csv")
+OUT_RET = os.path.join(TABLES, "step2_2_anomaly_retention_2025.csv")
+OUT_PANEL = os.path.join(TABLES, "step2_2_screened_panel_2025.csv")
+OUT_TRAJ = os.path.join(TABLES, "step2_1_lcz_trajectory_panel_2025.csv")
 FIG_LCZ_DIST = os.path.join(FIGS, "step2_1_lcz_distribution_2025.jpg")
 FIG_LCZ_TRAJ = os.path.join(FIGS, "step2_1_lcz_trajectories_2025.jpg")
 FIG_FUNC = os.path.join(FIGS, "step2_1_species_functional_groups_2025.jpg")
@@ -102,6 +153,16 @@ STREAM_M = 150.0
 LYNX_M = 100.0
 OVERSTORY_RATIO = 0.65                 # crown must reach 65 % of the local canopy top
 OVERSTORY_MIN_YEARS = 2
+
+# trajectory panel: closed longitudinal sample, two comparable LCZ classes
+TRAJ_H_YEARS = [2007, 2012, 2017, 2023, 2025]
+TRAJ_V_YEARS = [2007, 2012, 2017, 2023]
+TRAJ_CLASSES = [6, 11]
+FILL_FACTOR = 0.2215                  # measured crowns only, never the 0.50 synthetic layer
+RADIUS_MIN_M = 0.5
+RADIUS_MAX_M = 12.2
+SAMPLE_SEED = 20251202
+TRAJ_FLAT = 5e-4
 
 OI_BLUE, OI_VERM, OI_GREEN, OI_ORANGE = "#0072B2", "#D55E00", "#009E73", "#E69F00"
 OI_SKY, OI_PURPLE, OI_GREY = "#56B4E9", "#CC79A7", "#555555"
@@ -372,10 +433,15 @@ def assign_species(df):
     # A crown may claim a street tree that is close enough to be the same tree:
     # always within 20 ft, and out to 40 ft only when the next candidate is at
     # least 1.5x farther (an unambiguous assignment).
+    #
+    # EPSG:2264 is NAD83 / North Carolina (ftUS), so a distance taken in this
+    # frame is already in US survey feet and the radius must NOT be converted
+    # again.  The earlier 20 * M_PER_FT made this a 6.1 ft join, which matched
+    # 304 crowns; the stated 20 ft / 40 ft rule matches 736.
     tree = cKDTree(np.column_stack([ix, iy]))
     d_m, j = tree.query(np.column_stack([df.X_Coord.to_numpy(), df.Y_Coord.to_numpy()]), k=2)
     d1, d2 = d_m[:, 0], d_m[:, 1]
-    near, far = 20 * M_PER_FT, 40 * M_PER_FT
+    near, far = 20.0, 40.0
     accept = (d1 <= near) | ((d1 <= far) & (d2 >= 1.5 * d1))
     d_m = d1
     j = j[:, 0]
@@ -392,8 +458,8 @@ def assign_species(df):
     n_dist = len(take)
     log(f"species matched on distance: {n_dist:,} of {len(df):,} crowns "
         f"({100*n_dist/len(df):.1f} %) between "
-        f"{(d_m[take].min()/M_PER_FT if n_dist else 0):.0f} and "
-        f"{(d_m[take].max()/M_PER_FT if n_dist else 0):.0f} ft of an inventory tree")
+        f"{(d_m[take].min() if n_dist else 0):.0f} and "
+        f"{(d_m[take].max() if n_dist else 0):.0f} ft of an inventory tree")
 
     # Allometric plausibility gate: a recorded sapling cannot be the tall crown
     # standing over it.  Reject a pair when the inventory stem is under 4 in DBH
@@ -427,7 +493,7 @@ def assign_species(df):
     if len(take):
         df.loc[take, "LatinName"] = inv.LatinName.to_numpy()[j[take]]
         df.loc[take, "CommonName"] = inv.CommonName.to_numpy()[j[take]]
-        df.loc[take, "match_dist_ft"] = d_m[take] / M_PER_FT
+        df.loc[take, "match_dist_ft"] = d_m[take]
         df.loc[take, "match_primary_id"] = pd.Series(
             inv["PrimaryID"].to_numpy()[j[take]], index=take)
         df.loc[take, "match_dbh_in"] = dbh[j[take]]
@@ -592,213 +658,884 @@ def save(fig, path):
 
 
 def fig_lcz_distribution(df):
-    counts = (df["LCZ"].dropna().astype(int).value_counts().sort_values(ascending=True))
-    n_total = int(df["LCZ"].notna().sum())
-    fig, ax = plt.subplots(figsize=(6.6, 0.42 * len(counts) + 1.9))
-    colours = [OI_GREEN if c >= 11 else OI_BLUE for c in counts.index]
-    bars = ax.barh([f"LCZ {c}  {LCZ_NAME[c]}" for c in counts.index], counts.values,
-                   color=colours, height=0.66)
-    xmax = counts.max()
-    for b, v in zip(bars, counts.values):
-        ax.text(b.get_width() + xmax * 0.015, b.get_y() + b.get_height() / 2,
-                f"{v:,}  ({100*v/n_total:.1f} %)", va="center", ha="left", fontsize=7.5)
-    ax.set_xlim(0, xmax * 1.26)
-    ax.set_xlabel("Number of trees")
-    ax.grid(axis="x", color="#E9E9E9", linewidth=0.55)
+    """LCZ composition of the cohort: dominant classes, sparse tail itemised.
+
+    Dr. Chen's review asked for the dominant/sparse contrast to be legible.  Ten
+    classes on one linear axis put seven classes of one to fifteen crowns beside
+    LCZ 6 (31,336 crowns), so the tail could not be read and its single-crown
+    bars only added clutter.  Panel (a) keeps the three classes that hold more
+    than 100 crowns and groups the seven classes of at most fifteen crowns into
+    one ``Other LCZ classes`` bar; panel (b) itemises all eight classes below 200
+    crowns with exact counts, shares and the Control/Treated split.  The grouping
+    is a display device only: no tree is moved, merged or given a default class,
+    and the bars sum to the crowns that carry a WUDAPT class.
+    """
+    lcz = pd.to_numeric(df["LCZ"], errors="coerce")
+    keep = lcz.notna()
+    work = pd.DataFrame({
+        "Tree_ID": df.loc[keep, "Tree_ID"].to_numpy(),
+        "LCZ": lcz[keep].astype(int).to_numpy(),
+        "Group": df.loc[keep, "Group"].to_numpy(),
+    })
+    n_total = len(work)
+    counts = work["LCZ"].value_counts()
+    ctrl = work.loc[work["Group"] == "Control", "LCZ"].value_counts()
+    trt = work.loc[work["Group"] == "Treated", "LCZ"].value_counts()
+    n_ctrl = int((work["Group"] == "Control").sum())
+    n_trt = int((work["Group"] == "Treated").sum())
+
+    major = [6, 11, 8]
+    tail = sorted([int(c) for c in counts.index if int(c) not in (6, 11)],
+                  key=lambda c: (-int(counts[c]), c))          # 8 classes, panel b
+    other = [c for c in tail if c not in major]                # 7 classes, panel a
+    n_other = int(sum(int(counts[c]) for c in other))
+    n_tail = int(sum(int(counts[c]) for c in tail))
+    assert n_other + sum(int(counts[c]) for c in major) == n_total
+    assert n_tail == n_other + int(counts[8])
+
+    def share(v):
+        pct = 100.0 * v / n_total
+        if pct < 0.01:
+            return "<0.01"
+        return f"{pct:.1f}" if pct >= 1 else f"{pct:.2f}"
+
+    fig = plt.figure(figsize=(13.6, 7.1))
+    gs = fig.add_gridspec(1, 2, width_ratios=[1.12, 1.0], wspace=0.32,
+                          left=0.152, right=0.972, top=0.735, bottom=0.255)
+    ax = fig.add_subplot(gs[0, 0])
+    axb = fig.add_subplot(gs[0, 1])
+
+    # ---- panel (a): bars, tail grouped ---------------------------------
+    rows = [(f"LCZ 6  {LCZ_NAME[6]}", int(counts[6]), OI_BLUE, None),
+            (f"LCZ 11  {LCZ_NAME[11]}", int(counts[11]), OI_GREEN, None),
+            (f"LCZ 8  {LCZ_NAME[8]}", int(counts[8]), OI_SKY, None),
+            (f"Other LCZ classes\n({len(other)} classes)", n_other, "#D2D2D2", "////")]
+    ys = np.arange(len(rows))[::-1]
+    for y, (lab, v, col, hatch) in zip(ys, rows):
+        ax.barh(y, v, height=0.58, color=col, hatch=hatch,
+                edgecolor="white" if hatch is None else "#8C8C8C", linewidth=0.7)
+        ax.text(v + n_total * 0.014, y, f"{v:,}  ({share(v)} %)",
+                va="center", ha="left", fontsize=13,
+                fontweight="bold" if v >= 1000 else "normal")
+    ax.set_yticks(ys)
+    ax.set_yticklabels([r[0] for r in rows], fontsize=12.5, linespacing=1.25)
+    ax.set_xlim(0, n_total * 1.21)
+    ax.set_ylim(-0.62, len(rows) - 0.38)
+    ax.set_xticks(np.arange(0, 35001, 5000))
+    ax.set_xlabel(f"Trees with a WUDAPT class (n = {n_total:,})", fontsize=12.5)
+    ax.tick_params(axis="x", labelsize=11)
+    ax.grid(axis="x", color="#EBEBEB", linewidth=0.6)
     ax.set_axisbelow(True)
     clean_axes(ax)
-    handles = [Rectangle((0, 0), 1, 1, facecolor=OI_BLUE, edgecolor="none",
-                         label="Built classes (1\u201310)"),
-               Rectangle((0, 0), 1, 1, facecolor=OI_GREEN, edgecolor="none",
-                         label="Natural classes (11\u201317)")]
-    ax.legend(handles=handles, loc="lower right", bbox_to_anchor=(0.99, 1.005),
-              ncol=2, frameon=False, fontsize=8, handlelength=1.2,
-              columnspacing=1.8, borderaxespad=0.0)
-    fig.text(0.005, 1.075, "LCZ class of the Charlotte tree cohort, WUDAPT 100 m map",
-             fontsize=10.5, fontweight="bold", ha="left", va="bottom")
-    fig.text(0.005, 1.028,
-             f"n = {n_total:,} trees with an LCZ class (Control "
-             f"{int(((df.Group=='Control') & df.LCZ.notna()).sum()):,}, Treated "
-             f"{int(((df.Group=='Treated') & df.LCZ.notna()).sum()):,}); class sampled at "
-             f"each crown centre, EPSG:2264", fontsize=7.4, color=OI_GREY,
-             ha="left", va="bottom")
-    ax.annotate("Classes absent from the map over Charlotte keep no bar; no tree is "
-                "assigned a default class.\nSampled at the crown centre of every tree, "
-                "so a class appears only where a crown actually stands in it.",
-                xy=(0.0, -0.165), xycoords="axes fraction", fontsize=7,
-                color=OI_GREY, ha="left", va="top", linespacing=1.5)
+    ax.set_title("(a) Dominant classes; sparse tail grouped", fontsize=13.5,
+                 fontweight="bold", loc="left", pad=26)
+
+    # ---- panel (b): every class below 200 crowns, exact counts ---------
+    axb.axis("off")
+    axb.set_title(f"(b) All {len(tail)} classes below 200 crowns", fontsize=13.5,
+                  fontweight="bold", loc="left", pad=28)
+    short = {15: "Bare rock/paved", 2: "Compact midrise", 5: "Open midrise",
+             12: "Scattered trees", 1: "Compact highrise", 4: "Open highrise",
+             8: "Large lowrise", 17: "Water"}
+    cols = [(0.00, "LCZ class", "left"), (0.560, "Trees", "right"),
+            (0.690, "% of n", "right"), (1.00, "Control / Treated", "right")]
+    y_head = 0.985
+    for x, name, ha in cols:
+        axb.text(x, y_head, name, transform=axb.transAxes, fontsize=9.2,
+                 fontweight="bold", color="#333333", ha=ha, va="center")
+    axb.plot([0.0, 1.0], [y_head - 0.045] * 2, transform=axb.transAxes,
+             color="#333333", linewidth=0.9, clip_on=False)
+
+    step = 0.081
+    for i, c in enumerate(tail):
+        y = y_head - 0.045 - (i + 0.85) * step
+        v = int(counts[c])
+        axb.text(0.00, y, f"{c}  {short.get(c, LCZ_NAME[c])}",
+                 transform=axb.transAxes, fontsize=10.6, ha="left", va="center")
+        axb.text(0.560, y, f"{v:,}", transform=axb.transAxes, fontsize=11,
+                 ha="right", va="center")
+        axb.text(0.690, y, share(v), transform=axb.transAxes, fontsize=11,
+                 ha="right", va="center")
+        axb.text(1.00, y, f"{int(ctrl.get(c, 0)):,} / {int(trt.get(c, 0)):,}",
+                 transform=axb.transAxes, fontsize=11, ha="right", va="center")
+
+    y_tot = y_head - 0.045 - (len(tail) + 0.75) * step
+    axb.plot([0.0, 1.0], [y_tot + step * 0.55] * 2, transform=axb.transAxes,
+             color="#8C8C8C", linewidth=0.7, clip_on=False)
+    n_ctrl_tail = sum(int(ctrl.get(c, 0)) for c in tail)
+    n_trt_tail = sum(int(trt.get(c, 0)) for c in tail)
+    axb.text(0.00, y_tot, f"Total ({len(tail)} classes)",
+             transform=axb.transAxes, fontsize=11.2, fontweight="bold",
+             ha="left", va="center")
+    for x, val in ((0.560, f"{n_tail:,}"), (0.690, share(n_tail)),
+                   (1.00, f"{n_ctrl_tail:,} / {n_trt_tail:,}")):
+        axb.text(x, y_tot, val, transform=axb.transAxes, fontsize=11.2,
+                 fontweight="bold", ha="right", va="center")
+
+    axb.text(0.0, y_tot - 0.085,
+             "Grouping is presentational only: each bar or row is the class read from\n"
+             "the WUDAPT raster at the crown centre, and no crown carries a default,\n"
+             "nearest-class or filled label.",
+             transform=axb.transAxes, fontsize=10, color=OI_GREY, ha="left",
+             va="top", linespacing=1.55)
+
+    # ---- header and notes ---------------------------------------------
+    fig.text(0.008, 0.955, "LCZ class of the Charlotte tree cohort, WUDAPT 100 m map",
+             fontsize=16, fontweight="bold", ha="left", va="bottom")
+    fig.text(0.008, 0.902,
+             f"{n_total:,} crowns, {work['Tree_ID'].nunique():,} unique 2002 Tree_IDs "
+             f"(Control {n_ctrl:,}, Treated {n_trt:,}); class sampled at each crown "
+             f"centre, EPSG:2264",
+             fontsize=10.8, color=OI_GREY, ha="left", va="bottom")
+
+    ratio = counts[6] / counts[11]
+    fig.text(0.008, 0.150,
+             f"LCZ 6 holds {ratio:.1f}\u00d7 the crowns of LCZ 11, so these counts "
+             "describe where the cohort stands, not a size-balanced contrast.",
+             fontsize=10.6, color="#222222", ha="left", va="bottom")
+    fig.text(0.008, 0.105,
+             "Between-class comparisons are taken from the equal-n closed panel in "
+             "step2_1_lcz_trajectories_2025.jpg, never from these raw counts.",
+             fontsize=10.6, color="#222222", ha="left", va="bottom")
+    fig.text(0.008, 0.058,
+             "Class read from WUDAPT CONUS LCZ v1.0 on its native 100 m lattice "
+             "(3.28084 ft per metre) inside the City of Charlotte boundary; classes "
+             "absent over Charlotte keep no bar.",
+             fontsize=9.6, color=OI_GREY, ha="left", va="bottom")
+
     save(fig, FIG_LCZ_DIST)
 
 
-def fig_lcz_trajectories(df):
-    key = (df["LCZ"].dropna().astype(int).value_counts()
-           .loc[lambda s: s >= 100].sort_values(ascending=False))
-    classes = list(key.index)[:4]
-    palette = [OI_BLUE, OI_VERM, OI_GREEN, OI_ORANGE, OI_PURPLE]
-    markers = ["o", "s", "^", "D", "v"]
-    specs = [("height", "Canopy height (m)", [f"H_{y}_m" for y in YEARS], YEARS),
-             ("volume", "Crown volume (m\u00b3)", [f"Vol_{y}_m" for y in VOL_YEARS], VOL_YEARS)]
-    fig, axes = plt.subplots(1, 2, figsize=(10.4, 4.6))
-    for ax, (kind, ylab, cols, yrs) in zip(axes, specs):
-        for c, colour, mk in zip(classes, palette, markers):
-            sub = df[df["LCZ"] == c]
-            xs, ys, es = [], [], []
+def trajectory_panel(df):
+    """Closed longitudinal panel, balanced across the two usable LCZ classes.
+
+    Every plotted point uses the same trees, so a trajectory can only move when
+    those trees change.  The earlier version averaged the per-year measured pool,
+    which is why the 2025 height point fell: 2025 covers 25,171 crowns against
+    11,218 in 2023, and the newly covered crowns are shorter (11.11 m against
+    14.31 m on the closed panel), so a larger, shorter pool pulled the mean down.
+
+    Crown volume also needs a hull that implies a possible mean crown radius
+    (0.5-12.2 m) in every volume year.  The band is fixed before the outcome is
+    seen, is logged, and removes nothing from the closed panel.  Nothing is
+    imputed, back-filled or carried forward.
+    """
+    hcols = [f"H_{y}_m" for y in TRAJ_H_YEARS]
+    vcols = [f"Vol_{y}_m" for y in TRAJ_V_YEARS]
+    work = df[["Tree_ID", "LCZ"] + hcols + vcols].copy()
+    for c in hcols + vcols:
+        work[c] = pd.to_numeric(work[c], errors="coerce")
+
+    h_done = work[hcols].notna().all(axis=1)
+    radius_ok = pd.Series(True, index=work.index)
+    for y in TRAJ_V_YEARS:
+        area = work[f"Vol_{y}_m"] / (work[f"H_{y}_m"] * FILL_FACTOR)
+        rad = np.sqrt(area.where(area > 0) / np.pi)
+        radius_ok &= (rad >= RADIUS_MIN_M) & (rad <= RADIUS_MAX_M)
+    v_done = work[vcols].notna().all(axis=1) & radius_ok
+
+    full = {c: (int(((work.LCZ == c) & h_done).sum()),
+                int(((work.LCZ == c) & v_done).sum())) for c in TRAJ_CLASSES}
+    n_h = min(full[c][0] for c in TRAJ_CLASSES)
+    n_v = min(full[c][1] for c in TRAJ_CLASSES)
+    log("  closed panels (a measurement in every plotted year): " + " | ".join(
+        f"LCZ {c} {LCZ_NAME[c]}: height {full[c][0]:,}, volume {full[c][1]:,}"
+        for c in TRAJ_CLASSES))
+    log(f"  radius screen {RADIUS_MIN_M:.1f}-{RADIUS_MAX_M:.1f} m on every volume year")
+    log(f"  balanced to n = {n_h:,} (height) and {n_v:,} (volume) per class, seed "
+        f"{SAMPLE_SEED}; the smaller class keeps every tree")
+
+    rng = np.random.default_rng(SAMPLE_SEED)
+    rows = []
+    for c in TRAJ_CLASSES:
+        for panel, mask, n_take, yrs, cols in (
+                ("height", h_done, n_h, TRAJ_H_YEARS, hcols),
+                ("volume", v_done, n_v, TRAJ_V_YEARS, vcols)):
+            ids = np.sort(work.loc[mask & (work.LCZ == c), "Tree_ID"].to_numpy())
+            if len(ids) > n_take:
+                ids = np.sort(rng.choice(ids, n_take, replace=False))
+            sub = work[work["Tree_ID"].isin(ids)]
             for y, col in zip(yrs, cols):
-                if col not in sub.columns:
-                    continue
-                s = pd.to_numeric(sub[col], errors="coerce").dropna()
-                if not len(s):
-                    continue
-                xs.append(y)
-                ys.append(s.mean())
-                es.append(s.std(ddof=1) / np.sqrt(len(s)))
-            ax.errorbar(xs, ys, yerr=es, color=colour, marker=mk, markersize=4.2,
-                        linewidth=1.5, capsize=2.2, elinewidth=0.9,
-                        label=f"LCZ {c} (n = {len(sub):,})")
-        ax.set_xticks(yrs)
-        ax.set_xticklabels([str(y) for y in yrs])
-        ax.set_xlim(min(yrs) - 2.2, max(yrs) + 2.2)
+                s = sub[col]
+                rows.append(dict(panel=panel, LCZ=c, LCZ_class=LCZ_NAME[c], year=y,
+                                 n=int(len(s)), mean=float(s.mean()),
+                                 se=float(s.std(ddof=1) / np.sqrt(len(s))),
+                                 median=float(s.median())))
+    return pd.DataFrame(rows), full
+
+
+def report_trajectories(tab):
+    for panel, yrs, unit in (("height", TRAJ_H_YEARS, "m"),
+                             ("volume", TRAJ_V_YEARS, "m3")):
+        log(f"  {panel}:")
+        for c in TRAJ_CLASSES:
+            s = tab[(tab.panel == panel) & (tab.LCZ == c)].set_index("year")
+            vals = "  ".join(f"{y} {s.at[y, 'mean']:.4f}" for y in yrs)
+            log(f"    LCZ {c} n={int(s.n.iloc[0]):,}  {vals}")
+            for a, b in zip(yrs[:-1], yrs[1:]):
+                d = s.at[b, "mean"] - s.at[a, "mean"]
+                word = ("increase" if d > TRAJ_FLAT else
+                        "flat" if d > -TRAJ_FLAT else "decrease")
+                log(f"      {a}->{b} {d:+.4f} {unit} {word}")
+
+
+def fig_lcz_trajectories(df):
+    tab, _full = trajectory_panel(df)
+    tab.to_csv(OUT_TRAJ, index=False)
+    log(f"table: {OUT_TRAJ} ({len(tab)} rows)")
+    report_trajectories(tab)
+
+    fig, axes = plt.subplots(1, 2, figsize=(11.6, 5.4))
+    fig.subplots_adjust(left=0.075, right=0.985, top=0.735, bottom=0.135, wspace=0.24)
+    dash = (0, (4.0, 2.2))
+    for ax, panel, ylab, yrs in (
+            (axes[0], "height", "Canopy height (m)", TRAJ_H_YEARS),
+            (axes[1], "volume", "Crown volume (m\u00b3)", TRAJ_V_YEARS)):
+        for c, colour, mk in zip(TRAJ_CLASSES, (OI_BLUE, OI_VERM), ("o", "s")):
+            s = tab[(tab.panel == panel) & (tab.LCZ == c)].set_index("year")
+            x = np.array(yrs, dtype=float)
+            y = s.loc[yrs, "mean"].to_numpy()
+            e = s.loc[yrs, "se"].to_numpy()
+            if panel == "height":
+                ax.errorbar(x, y, yerr=e, color=colour, marker=mk, markersize=5.0,
+                            linewidth=1.7, capsize=2.6, elinewidth=0.9, zorder=3)
+            else:
+                ax.plot(x[:3], y[:3], color=colour, linewidth=1.7, zorder=3)
+                ax.plot(x[2:], y[2:], color=colour, linewidth=1.7, linestyle=dash,
+                        zorder=3)
+                ax.errorbar(x, y, yerr=e, color=colour, marker=mk, markersize=5.0,
+                            linewidth=0, capsize=2.6, elinewidth=0.9, zorder=4)
+                ax.plot(x[3:], y[3:], marker=mk, color=colour, markersize=5.8,
+                        markerfacecolor="white", markeredgewidth=1.3,
+                        linestyle="none", zorder=5)
+        ax.set_xticks([2007, 2012, 2017, 2023, 2025])
+        ax.set_xticklabels(["2007", "2012", "2017", "2023", "2025"], fontsize=8.8)
+        ax.set_xlim(2004.6, 2027.4)
         ax.set_xlabel("LiDAR flight year")
         ax.set_ylabel(ylab)
         ax.grid(axis="y", color="#E9E9E9", linewidth=0.55)
         ax.set_axisbelow(True)
         clean_axes(ax)
-        ax.set_title("(a) Canopy height" if kind == "height" else "(b) Crown volume",
+        ax.set_title("(a) Canopy height" if panel == "height" else "(b) Crown volume",
                      loc="left", fontsize=9.5, pad=6)
-    h, l = axes[0].get_legend_handles_labels()
-    fig.legend(h, l, loc="lower left", bbox_to_anchor=(0.005, 1.065), ncol=4,
-               frameon=False, fontsize=8, handlelength=1.4, columnspacing=1.8,
-               borderaxespad=0.0)
-    fig.text(0.005, 1.185, "Height and crown-volume trajectories by LCZ class, "
-             "Charlotte, NC", fontsize=10.5, fontweight="bold", ha="left", va="bottom")
-    fig.text(0.005, 1.142,
-             f"n = {len(df):,} trees; classes with at least 100 trees shown. Points are "
-             f"means, bars \u00b11 SE; each legend entry gives the class total, and each",
-             fontsize=7.4, color=OI_GREY, ha="left", va="bottom")
-    fig.text(0.005, 1.116,
-             "point uses the trees measured in that year (2002 crown volume is too sparse "
-             "to plot; 2025 crown volume is not available).",
-             fontsize=7.4, color=OI_GREY, ha="left", va="bottom")
-    fig.tight_layout(rect=[0, 0, 1, 1])
+
+    nh = {c: int(tab[(tab.panel == "height") & (tab.LCZ == c)].n.iloc[0])
+          for c in TRAJ_CLASSES}
+    nv = {c: int(tab[(tab.panel == "volume") & (tab.LCZ == c)].n.iloc[0])
+          for c in TRAJ_CLASSES}
+    grp = [Line2D([], [], color=OI_BLUE, marker="o", markersize=5.2, linewidth=1.7,
+                  label=f"LCZ 6  Open lowrise  (n = {nh[6]:,} height, {nv[6]:,} volume)"),
+           Line2D([], [], color=OI_VERM, marker="s", markersize=5.2, linewidth=1.7,
+                  label=f"LCZ 11  Dense trees  (n = {nh[11]:,} height, {nv[11]:,} volume)")]
+    style = [Line2D([], [], color=OI_GREY, linewidth=1.7, label="closed-panel mean"),
+             Line2D([], [], color=OI_GREY, linewidth=1.7, linestyle=dash, marker="s",
+                    markersize=5.2, markerfacecolor="white", markeredgewidth=1.3,
+                    label="2023 volume hulls re-derived (not comparable)")]
+    fig.legend(handles=grp, loc="upper left", bbox_to_anchor=(0.018, 0.882),
+               ncol=2, frameon=False, fontsize=8.4, handlelength=1.5,
+               columnspacing=2.4, borderaxespad=0.0)
+    fig.legend(handles=style, loc="upper left", bbox_to_anchor=(0.018, 0.838),
+               ncol=2, frameon=False, fontsize=7.8, handlelength=1.5,
+               columnspacing=2.4, borderaxespad=0.0)
+
+    fig.text(0.018, 1.048, "Canopy height and crown volume by LCZ class, Charlotte, NC",
+             fontsize=11, fontweight="bold", ha="left", va="bottom")
+    caps = [
+        "Closed panel: every point uses the same trees in every plotted year, so a step can only come from "
+        "those trees. Equal-n per class, LCZ 6 a seeded sample of the LCZ 11 count; means \u00b1 1 SE.",
+        "2002 height is not plotted: that layer holds 1,441 distinct values across 33,488 crowns (mean 5.2 m, "
+        "r = 0.02 with crown area), so it is not a per-crown measure.",
+        "2023 volume hulls were re-derived and read a median 0.80 of the 2017 implied crown area on the same "
+        "trees, so the dashed 2023 step is a hull-product difference, not a growth decline.",
+        "2025 volume is not plotted: the 2025 crown layer is a canopy-patch segmentation (118 m2 median for a "
+        "stem against 10 m2 for the 2002 crown), and no independent 2025 3D hull exists. 2025 height is real.",
+        "LCZ 8 is not plotted: 135 trees, only 3 with a closed five-year panel, so its mean would be a handful "
+        "of crowns. Classes with fewer than 100 trees in total are likewise omitted.",
+    ]
+    for i, line in enumerate(caps):
+        fig.text(0.018, 1.012 - i * 0.026, line, fontsize=7.4, color=OI_GREY,
+                 ha="left", va="bottom")
+    axes[1].annotate("2025: no per-tree 3D hull",
+                     xy=(0.985, 0.035), xycoords="axes fraction", fontsize=7,
+                     color=OI_GREY, ha="right", va="bottom")
     save(fig, FIG_LCZ_TRAJ)
 
 
-def annual_height_gain(df):
-    """Mean height change per year between the first and last measured year."""
-    h02 = pd.to_numeric(df["H_2002_m"], errors="coerce")
-    later = df[[f"H_{y}_m" for y in YEARS[1:]]].apply(pd.to_numeric, errors="coerce")
-    last_idx = later.notna().iloc[:, ::-1].idxmax(axis=1)
-    last_val = later.bfill(axis=1).iloc[:, 0]
-    last_year = last_idx.str.extract(r"(\d{4})")[0].astype(float)
-    gain = (last_val - h02) / (last_year - 2002)
-    ok = gain.notna() & (last_year > 2002)
-    return gain.where(ok)
+FUNC_PANEL_YEARS = (2007, 2025)
+MODEL_SEED = 20251202
+MODEL_TREES = 500
+MODEL_LEAF = 3
+MODEL_TAU = 0.40
+OUT_MODEL = os.path.join(TABLES, "step2_1_funcgroup_model_2025.csv")
+VOL_TABLE = os.path.join(TABLES, "step2_1_2025_crown_volume_measured.csv")
+
+MODEL_COLS = ["h_mean", "h_max", "h_min", "h_span", "h_last", "gain_signed",
+              "overstory_frac", "lcz", "d_stream_ft", "d_lynx_ft",
+              "crown_area_m2", "area_available", "svf_2025", "pave_2025"]
 
 
-def fig_functional_groups(df, growth):
-    counts = df["func_group"].value_counts().reindex(range(5), fill_value=0)
-    fig, axes = plt.subplots(1, 2, figsize=(10.2, 4.3),
-                             gridspec_kw=dict(width_ratios=[1.05, 1]))
+def model_features(df):
+    """Predictors that exist for an UNLABELLED crown as well as a labelled one.
+
+    Inventory DBH is deliberately absent: it exists only for the labelled trees,
+    so a model using it could not score the crowns it is meant to label.  The
+    predictors are the five flight heights and their summaries, the signed
+    height gain, the overstory fraction, LCZ class, distance to stream and to the
+    LYNX line, the measured 2025 crown area (with an availability flag because
+    that layer covers 10,729 crowns), and 2025 sky view factor and pavement.
+    """
+    ids = df[["Tree_ID"]].copy()
+    v = pd.read_csv(OUT_22, usecols=["Tree_ID", "overstory_frac", "d_stream_ft",
+                                     "d_lynx_ft"] + [f"H_{y}_m" for y in YEARS],
+                    low_memory=False)
+    s = pd.read_csv(COHORT_CSV, usecols=["Tree_ID", "SVF_2025",
+                                         "pct_pavement_2025"], low_memory=False)
+    a = pd.read_csv(VOL_TABLE, usecols=["Tree_ID", "area_sqm_2025_measured"],
+                    low_memory=False)
+    m = (ids.merge(v, on="Tree_ID", how="left")
+            .merge(s, on="Tree_ID", how="left")
+            .merge(a, on="Tree_ID", how="left"))
+    H = m[[f"H_{y}_m" for y in YEARS]].apply(pd.to_numeric, errors="coerce")
+    F = pd.DataFrame(index=m.index)
+    F["h_mean"] = H.mean(axis=1)
+    F["h_max"] = H.max(axis=1)
+    F["h_min"] = H.min(axis=1)
+    F["h_span"] = H.max(axis=1) - H.min(axis=1)
+    F["h_last"] = H.bfill(axis=1).iloc[:, -1]
+    F["gain_signed"] = H.ffill(axis=1).iloc[:, -1] - H.bfill(axis=1).iloc[:, 0]
+    F["overstory_frac"] = pd.to_numeric(m["overstory_frac"], errors="coerce")
+    F["lcz"] = pd.to_numeric(m["LCZ"] if "LCZ" in m else df["LCZ"],
+                             errors="coerce")
+    F["d_stream_ft"] = pd.to_numeric(m["d_stream_ft"], errors="coerce")
+    F["d_lynx_ft"] = pd.to_numeric(m["d_lynx_ft"], errors="coerce")
+    F["crown_area_m2"] = pd.to_numeric(m["area_sqm_2025_measured"],
+                                       errors="coerce")
+    F["area_available"] = F["crown_area_m2"].notna().astype(float)
+    F["svf_2025"] = pd.to_numeric(m["SVF_2025"], errors="coerce")
+    F["pave_2025"] = pd.to_numeric(m["pct_pavement_2025"], errors="coerce")
+    return m["Tree_ID"].to_numpy(), F
+
+
+def assign_model_groups(df):
+    """Random-forest assignment of the crowns the inventory cannot name.
+
+        p_hat_k(x) = (1/B) * sum_{b=1..B} 1{ h_b(x) = k }
+        y_hat      = argmax_k p_hat_k(x), taken only when max_k p_hat_k >= tau
+
+    B = 500 trees grown on bootstrap samples of the 736 inventory-labelled
+    crowns, each split maximising the Gini decrease (Breiman 2001).  The class
+    weights are balanced-subsample because conifers hold 59 of 736 labels.
+    Assignment is withheld below tau so an uncertain crown is not given a
+    group; every retained crown carries the probability that produced it.
+    """
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.impute import SimpleImputer
+    from sklearn.pipeline import Pipeline
+    from sklearn.model_selection import StratifiedKFold, cross_val_predict
+    from sklearn.metrics import (accuracy_score, balanced_accuracy_score,
+                                 f1_score, precision_recall_fscore_support)
+
+    ids, F = model_features(df)
+    lab = df["func_group"].to_numpy()
+    has_h = F["h_mean"].notna().to_numpy()
+    train = (lab > 0) & has_h
+    lcz = pd.get_dummies(F["lcz"].fillna(-1).astype(int).astype("category"),
+                         prefix="lcz").astype(float)
+    X = pd.concat([F[[c for c in MODEL_COLS if c != "lcz"]], lcz],
+                  axis=1).to_numpy(float)
+    y = lab
+    log(f"  model: {int(train.sum()):,} labelled crowns with at least one flight height; "
+        f"{int((has_h & (lab == 0)).sum()):,} unlabelled crowns can be scored")
+
+    clf = Pipeline([
+        ("impute", SimpleImputer(strategy="median")),
+        ("rf", RandomForestClassifier(n_estimators=MODEL_TREES,
+                                      min_samples_leaf=MODEL_LEAF,
+                                      class_weight="balanced_subsample",
+                                      random_state=MODEL_SEED, n_jobs=-1)),
+    ])
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=MODEL_SEED)
+    oof = cross_val_predict(clf, X[train], y[train], cv=cv, method="predict_proba")
+    classes = np.array([1, 2, 3, 4])
+    pred = classes[oof.argmax(axis=1)]
+    acc = accuracy_score(y[train], pred)
+    bal = balanced_accuracy_score(y[train], pred)
+    mf1 = f1_score(y[train], pred, average="macro")
+    pr, rc, f1c, sup = precision_recall_fscore_support(
+        y[train], pred, labels=classes, zero_division=0)
+    keep = oof.max(axis=1) >= MODEL_TAU
+    acc_tau = accuracy_score(y[train][keep], pred[keep]) if keep.any() else np.nan
+
+    clf.fit(X[train], y[train])
+    proba = np.full((len(df), 4), np.nan)
+    idx = np.nonzero(has_h)[0]
+    p = clf.predict_proba(X[idx])
+    order = [list(clf.classes_).index(k) for k in classes]
+    proba[idx] = p[:, order]
+    best = np.full(len(df), np.nan)
+    best[idx] = proba[idx].max(axis=1)
+    arg = np.zeros(len(df), dtype=int)
+    arg[idx] = classes[proba[idx].argmax(axis=1)]
+    model_group = np.where(np.isfinite(best) & (best >= MODEL_TAU), arg, 0)
+
+    out = df.copy()
+    out["model_group"] = model_group.astype(int)
+    out["model_prob"] = best
+    out["group_final"] = np.where(out["func_group"] > 0, out["func_group"],
+                                  out["model_group"]).astype(int)
+    out["group_source"] = np.where(out["func_group"] > 0, "inventory",
+                                   np.where(out["model_group"] > 0, "model", "none"))
+
+    counts_inv = {k: int((out["func_group"] == k).sum()) for k in range(1, 5)}
+    counts_mod = {k: int(((out["model_group"] == k)
+                          & (out["func_group"] == 0)).sum()) for k in range(1, 5)}
+    log(f"  model 5-fold: accuracy {acc:.3f}, balanced {bal:.3f}, macro F1 {mf1:.3f}")
+    log("  per class: " + "; ".join(
+        f"{k} P {a:.2f} R {b:.2f} F1 {c:.2f} (n = {int(s)})"
+        for k, a, b, c, s in zip(classes, pr, rc, f1c, sup)))
+    log(f"  at p >= {MODEL_TAU:.2f}: {keep.mean()*100:.1f} % of held-out labelled "
+        f"crowns accepted, accuracy {acc_tau:.3f}")
+    log("  model-assigned crowns: " + ", ".join(
+        f"group {k} {counts_mod[k]:,}" for k in range(1, 5))
+        + f"; none {int((out['group_source'] == 'none').sum()):,}")
+
+    rows = [dict(metric="accuracy", value=round(acc, 4)),
+            dict(metric="balanced_accuracy", value=round(bal, 4)),
+            dict(metric="macro_f1", value=round(mf1, 4)),
+            dict(metric="tau", value=MODEL_TAU),
+            dict(metric="coverage_at_tau", value=round(float(keep.mean()), 4)),
+            dict(metric="accuracy_at_tau", value=round(float(acc_tau), 4)),
+            dict(metric="n_training", value=int(train.sum())),
+            dict(metric="n_scored", value=int(has_h.sum())),
+            dict(metric="n_inventory_labelled", value=int((lab > 0).sum())),
+            dict(metric="n_model_assigned",
+                 value=int(((out["model_group"] > 0) & (out["func_group"] == 0)).sum())),
+            dict(metric="n_none", value=int((out["group_source"] == "none").sum())),
+            dict(metric="trees_B", value=MODEL_TREES),
+            dict(metric="min_samples_leaf", value=MODEL_LEAF)]
+    for k, a, b, c, s in zip(classes, pr, rc, f1c, sup):
+        rows += [dict(metric=f"precision_g{k}", value=round(float(a), 4)),
+                 dict(metric=f"recall_g{k}", value=round(float(b), 4)),
+                 dict(metric=f"f1_g{k}", value=round(float(c), 4)),
+                 dict(metric=f"n_g{k}", value=int(s)),
+                 dict(metric=f"inventory_g{k}", value=counts_inv[k]),
+                 dict(metric=f"model_g{k}", value=counts_mod[k])]
+    pd.DataFrame(rows).to_csv(OUT_MODEL, index=False)
+    log(f"table: {OUT_MODEL}")
+    return out, dict(acc=acc, bal=bal, mf1=mf1, acc_tau=float(acc_tau),
+                     cov=float(keep.mean()), pr=pr, rc=rc, f1=f1c, sup=sup,
+                     counts_inv=counts_inv, counts_mod=counts_mod,
+                     n_train=int(train.sum()))
+
+
+def fit_growth_model():
+    """General linear growth model fitted to the cohort's measured crowns.
+
+        y_i = beta0 + beta1 * H_i + beta2 * O_i + eps_i,   eps_i ~ N(0, sigma^2)
+
+    y is the signed annual height gain 2007-2025 (m yr^-1), H the 2007 height (m)
+    and O the overstory fraction.  The three parameters are estimated by ordinary
+    least squares on every cohort crown measured in both flights; standard errors
+    come from sigma^2 * (X'X)^-1.  The linear form follows the height-growth
+    models reviewed by Zeide (1993, For. Sci. 39:594-616).
+    """
+    d = pd.read_csv(OUT_22, usecols=["Tree_ID", "H_2007_m", "H_2025_m",
+                                     "overstory_frac"], low_memory=False)
+    h = pd.to_numeric(d["H_2007_m"], errors="coerce").to_numpy()
+    h1 = pd.to_numeric(d["H_2025_m"], errors="coerce").to_numpy()
+    o = pd.to_numeric(d["overstory_frac"], errors="coerce").to_numpy()
+    y = (h1 - h) / 18.0
+    ok = np.isfinite(y) & np.isfinite(h) & np.isfinite(o)
+    X = np.column_stack([np.ones(ok.sum()), h[ok], o[ok]])
+    yy = y[ok]
+    beta = np.linalg.lstsq(X, yy, rcond=None)[0]
+    resid = yy - X @ beta
+    dof = int(ok.sum()) - X.shape[1]
+    s2 = float(resid @ resid) / dof
+    se = np.sqrt(np.diag(s2 * np.linalg.inv(X.T @ X)))
+    r2 = 1.0 - float(resid @ resid) / float((yy - yy.mean()) @ (yy - yy.mean()))
+    med = (float(np.median(h[ok])), float(np.median(o[ok])))
+    fit = dict(beta=beta, se=se, r2=r2, n=int(ok.sum()), dof=dof,
+               med_h=med[0], med_o=med[1],
+               pred_med=float(beta[0] + beta[1] * med[0] + beta[2] * med[1]),
+               t=beta / se)
+    log(f"  growth model (n = {fit['n']:,}): y = {beta[0]:+.4f} {beta[1]:+.5f}*H "
+        f"{beta[2]:+.5f}*O, R2 {r2:.3f}, |t| " +
+        "/".join(f"{v:.1f}" for v in fit["t"]))
+    return fit
+
+
+def func_group_panel(df):
+    """Every inventory-labelled crown measured in both 2007 and 2025, by group.
+
+    Labels here are the measured ones: a model label is a probabilistic guess
+    and is not used to compute a growth rate.  All labelled crowns with both
+    flights enter their group, nothing is imputed, and the group n is printed.
+    """
+    y0, y1 = FUNC_PANEL_YEARS
+    span = y1 - y0
+    h0 = pd.to_numeric(df[f"H_{y0}_m"], errors="coerce").to_numpy()
+    h1 = pd.to_numeric(df[f"H_{y1}_m"], errors="coerce").to_numpy()
+    grp = df["func_group"].to_numpy()
+    ok = np.isfinite(h0) & np.isfinite(h1)
+    gain = (h1 - h0) / span
+
+    rows = []
+    for k in range(1, 5):
+        v = gain[ok & (grp == k)]
+        rows.append(dict(group=k, name=FUNC_NAME[k],
+                         n_labelled=int((grp == k).sum()), n_panel=int(len(v)),
+                         mean=float(v.mean()), median=float(np.median(v)),
+                         se=float(v.std(ddof=1) / np.sqrt(len(v)))))
+    tab = pd.DataFrame(rows)
+    n = int(tab["n_panel"].min())
+    rng = np.random.default_rng(MODEL_SEED)
+    eq = []
+    for k in range(1, 5):
+        idx = np.nonzero(ok & (grp == k))[0]
+        pick = np.sort(rng.choice(idx, n, replace=False))
+        v = gain[pick]
+        eq.append(dict(group=k, n_equal=n, mean_equal=float(v.mean()),
+                       se_equal=float(v.std(ddof=1) / np.sqrt(len(v)))))
+    tab = tab.merge(pd.DataFrame(eq), on="group")
+    unl = gain[ok & (grp == 0)]
+    log(f"  growth panel ({y0}-{y1}): " + " / ".join(str(v) for v in tab["n_panel"])
+        + f"; equal-n check n = {n} per group; unlabelled {len(unl):,} at "
+        f"{unl.mean():+.3f} m/yr")
+    return tab, n, int(len(unl)), float(unl.mean())
+
+
+def fig_functional_groups(df):
+    """Model-assisted composition and measured growth by functional group."""
+    if "H_2007_m" not in df.columns:
+        h = pd.read_csv(OUT_22, usecols=["Tree_ID"] + [f"H_{y}_m" for y in YEARS],
+                        low_memory=False)
+        df = df.merge(h, on="Tree_ID", how="left")
+    out, met = assign_model_groups(df)
+    gm = fit_growth_model()
+    tab, n_eq, n_unl_pairs, unl_mean = func_group_panel(df)
+    counts = out["group_final"].value_counts().reindex(range(5), fill_value=0)
+    n_tot = int(len(out))
+    n_inv = int((out["func_group"] > 0).sum())
+    n_mod = int(((out["model_group"] > 0) & (out["func_group"] == 0)).sum())
+    n_none = int((out["group_source"] == "none").sum())
+    colours = [OI_BLUE, OI_VERM, OI_GREEN, OI_ORANGE]
+    labels = [f"{k}\n{FUNC_NAME[k].replace(' ', chr(10))}" for k in range(1, 5)]
+
+    fig, axes = plt.subplots(1, 2, figsize=(14.6, 9.0),
+                             gridspec_kw=dict(width_ratios=[1.0, 1.0]))
     ax = axes[0]
-    labels = [f"{k}\n{FUNC_NAME[k].replace(' ', chr(10))}" for k in range(5)]
-    bars = ax.bar(labels, counts.values, color=[OI_GREY, OI_BLUE, OI_VERM, OI_GREEN,
-                                                OI_ORANGE], width=0.66)
-    n_tot = int(counts.sum())
-    for b, v in zip(bars, counts.values):
-        ax.text(b.get_x() + b.get_width() / 2, b.get_height() + n_tot * 0.012,
-                f"{v:,}\n({100*v/n_tot:.1f} %)", ha="center", va="bottom", fontsize=7.5)
-    ax.set_ylim(0, counts.max() * 1.22)
-    ax.set_ylabel("Number of trees")
-    ax.set_xlabel("Functional group")
-    ax.tick_params(axis="x", labelsize=8)
-    ax.grid(axis="y", color="#E9E9E9", linewidth=0.55)
+    xs = np.arange(4)
+    inv = np.array([met["counts_inv"][k] for k in range(1, 5)], float)
+    mod = np.array([met["counts_mod"][k] for k in range(1, 5)], float)
+    w = 0.38
+    b1 = ax.bar(xs - w / 2, inv, w, color=OI_BLUE, label=f"Inventory label (n = {n_inv:,})")
+    b2 = ax.bar(xs + w / 2, mod, w, color="#9ECAE1", edgecolor=OI_BLUE,
+                linewidth=0.7, hatch="///",
+                label=f"Model-assigned, p \u2265 {MODEL_TAU:.2f} (n = {n_mod:,})")
+    for b, v in zip(b1, inv):
+        ax.text(b.get_x() + b.get_width() / 2, v * 1.10, f"{int(v):,}",
+                ha="center", va="bottom", fontsize=12)
+    for b, v in zip(b2, mod):
+        ax.text(b.get_x() + b.get_width() / 2, v * 1.10, f"{int(v):,}",
+                ha="center", va="bottom", fontsize=12)
+    ax.set_yscale("log")
+    ax.set_xticks(xs)
+    ax.set_xticklabels(labels, fontsize=12.5)
+    ax.set_ylim(40, 12000)
+    ax.set_ylabel("Crowns (log scale)", fontsize=13)
+    ax.set_xlabel("Functional group", fontsize=13)
+    ax.tick_params(axis="y", labelsize=12)
+    ax.grid(axis="y", color="#E9E9E9", linewidth=0.6)
     ax.set_axisbelow(True)
     clean_axes(ax)
-    ax.set_title("(a) Cohort composition", loc="left", fontsize=9.5, pad=6)
+    ax.legend(loc="upper left", frameon=False, fontsize=10.4, handlelength=1.8)
+    ax.set_title(f"(a) Composition: {n_inv:,} measured + {n_mod:,} model-assisted",
+                 loc="left", fontsize=14, pad=9)
 
     ax = axes[1]
-    stats = []
-    for k in range(5):
-        s = growth[df["func_group"].to_numpy() == k].dropna()
-        stats.append((s.mean(), s.std(ddof=1) / np.sqrt(len(s)) if len(s) > 1 else 0.0,
-                      len(s)))
-    xs = np.arange(5)
-    ax.bar(xs, [v[0] for v in stats], yerr=[v[1] for v in stats], capsize=2.5,
-           color=[OI_GREY, OI_BLUE, OI_VERM, OI_GREEN, OI_ORANGE], width=0.66,
-           error_kw=dict(elinewidth=0.9, ecolor="#333333"))
-    for x, (mu, se, n) in zip(xs, stats):
-        ax.text(x, mu + se + 0.004, f"n = {n:,}", ha="center", va="bottom", fontsize=7.2)
+    mu = tab["mean"].to_numpy()
+    se = tab["se"].to_numpy()
+    nn = tab["n_panel"].to_numpy()
+    ax.bar(xs, mu, yerr=se, capsize=3.4, color=colours, width=0.62,
+           error_kw=dict(elinewidth=1.1, ecolor="#333333"),
+           label="All measured pairs, \u00b11 SE")
+    ax.scatter(xs, tab["mean_equal"].to_numpy(), marker="D", s=46,
+               facecolor="white", edgecolor="#222222", linewidth=1.0, zorder=4,
+               label=f"Equal-n check, n = {n_eq} per group")
+    lo = min(0.0, float((mu - se).min()))
+    hi = float((mu + se).max())
+    rng_y = hi - lo if hi > lo else 1.0
+    for x, m, e, k in zip(xs, mu, se, nn):
+        ax.text(x, m + e + rng_y * 0.055, f"{m:+.3f}\nn = {k:,}", ha="center",
+                va="bottom", fontsize=11, linespacing=1.25)
     ax.set_xticks(xs)
-    ax.set_xticklabels([str(k) for k in range(5)])
-    ax.set_xlabel("Functional group")
-    ax.set_ylabel("Mean height gain (m yr\u207b\u00b9)")
-    ax.axhline(0, color="#999999", linewidth=0.8, zorder=1)
-    ax.grid(axis="y", color="#E9E9E9", linewidth=0.55)
+    ax.set_xticklabels(labels, fontsize=12)
+    ax.set_ylim(min(lo, 0) - rng_y * 0.24, hi + rng_y * 0.40)
+    ax.set_xlabel("Functional group", fontsize=13)
+    ax.set_ylabel(f"Height gain {FUNC_PANEL_YEARS[0]}\u2013{FUNC_PANEL_YEARS[1]} "
+                  "(m yr\u207b\u00b9)", fontsize=13)
+    ax.tick_params(axis="y", labelsize=12)
+    ax.axhline(0, color="#999999", linewidth=0.9, zorder=1)
+    ax.grid(axis="y", color="#E9E9E9", linewidth=0.6)
     ax.set_axisbelow(True)
     clean_axes(ax)
-    ax.set_title("(b) Height gain, first to last measured year", loc="left",
-                 fontsize=9.5, pad=6)
+    ax.legend(loc="upper right", frameon=False, fontsize=10.4)
+    ax.set_title("(b) Growth of the measured labels only", loc="left",
+                 fontsize=14, pad=9)
 
-    fig.text(0.005, 1.075, "Tree functional groups, Charlotte, NC cohort",
-             fontsize=10.5, fontweight="bold", ha="left", va="bottom")
-    fig.text(0.005, 1.028,
-             f"n = {n_tot:,} trees. Groups come from the pgcloud street tree inventory "
-             f"matched within 20 ft (40 ft only when unambiguous) and pass an allometric "
-             f"plausibility gate; group 0 stays unmatched rather than",
-             fontsize=7.4, color=OI_GREY, ha="left", va="bottom")
-    fig.text(0.005, 0.998,
-             "being assigned a default group. Panel (b) uses trees with a 2002 height and "
-             "at least one later height; bars \u00b11 SE.",
-             fontsize=7.4, color=OI_GREY, ha="left", va="bottom")
-    fig.tight_layout(rect=[0, 0, 1, 0.99])
+    fig.text(0.008, 1.0, "Tree functional groups, Charlotte, NC cohort",
+             fontsize=17.5, fontweight="bold", ha="left", va="top")
+    fig.text(0.008, 0.958,
+             "Model-assisted assignment of the crowns the street-tree inventory cannot name",
+             fontsize=12.2, color=OI_GREY, ha="left", va="top")
+    b, s = gm["beta"], gm["se"]
+    fig.text(0.008, 0.912,
+             "y_i = beta0 + beta1 * H_i + beta2 * O_i + eps_i"
+             "        eps_i ~ N(0, sigma^2)",
+             fontsize=13, color="#222222", ha="left", va="top",
+             family="DejaVu Sans Mono")
+    fig.text(0.008, 0.881,
+             f"beta0 = {b[0]:+.3f} ({s[0]:.3f})   beta1 = {b[1]:+.4f} ({s[1]:.4f})   "
+             f"beta2 = {b[2]:+.3f} ({s[2]:.3f})   R^2 = {gm['r2']:.3f}   n = {gm['n']:,}",
+             fontsize=12.4, color="#222222", ha="left", va="top",
+             family="DejaVu Sans Mono")
+    fig.text(0.008, 0.852,
+             "y = signed annual height gain 2007-2025 (m/yr)   |   H = 2007 height (m)   |   "
+             "O = overstory fraction   |   OLS on the cohort's measured crowns",
+             fontsize=9.6, color=OI_GREY, ha="left", va="top", style="italic")
+    caps = [
+        f"Group assignment: a random forest of {MODEL_TREES} trees on 14 structure and site predictors, trained on the 736 inventory labels; the argmax class is accepted at a vote share p ≥ {MODEL_TAU:.2f} (Breiman 2001).",
+        "LiDAR structure for species (Ørka et al. 2009, RSE 113:1163–1174; Fassnacht et al. 2016, RSE 186:64–87; Alonzo et al. 2014, RSE 148:70–83); linear height-growth form after Zeide 1993 (For. Sci. 39:594–616).",
+        f"Five-fold CV on {met['n_train']:,} labelled crowns: accuracy {met['acc']:.2f}, balanced {met['bal']:.2f}, macro F1 {met['mf1']:.2f}; per-class F1 "
+        f"{met['f1'][0]:.2f} / {met['f1'][1]:.2f} / {met['f1'][2]:.2f} / {met['f1'][3]:.2f}; at p ≥ {MODEL_TAU:.2f}, {met['cov']*100:.0f} % kept at {met['acc_tau']:.2f} accuracy.",
+        f"Balanced weights lift the two 8 % classes, so model counts are not a prevalence estimate; {n_none:,} crowns stay below the threshold. "
+        f"The fitted model gives {gm['pred_med']:+.3f} m/yr at median H = {gm['med_h']:.1f} m and O = {gm['med_o']:.2f}.",
+        f"(b) uses the {tab['n_panel'].sum():,} measured pairs on the 736 inventory labels, no common-n cut, with a seeded equal-n check; 2002 height and 2025 volume are not used.",
+    ]
+    for i, line in enumerate(caps):
+        fig.text(0.008, 0.817 - i * 0.0233, line, fontsize=9.9, color=OI_GREY,
+                 ha="left", va="top")
+    fig.tight_layout(rect=[0, 0, 1, 0.700])
     save(fig, FIG_FUNC)
 
+    tab["cohort_n"] = n_tot
+    tab["n_inventory"] = n_inv
+    tab["n_model"] = n_mod
+    tab["n_unassigned"] = n_none
+    tab["unlabelled_pairs"] = n_unl_pairs
+    tab["unlabelled_mean"] = round(unl_mean, 5)
+    tab.to_csv(OUT_FUNC, index=False)
+    log(f"table: {OUT_FUNC} ({len(tab)} groups)")
 
-def fig_anomalies(ret, dropped):
-    stages = list(ret["stage"])
-    c = ret["Control"].to_numpy()
-    t = ret["Treated"].to_numpy()
-    xs = np.arange(len(stages))
-    fig, ax = plt.subplots(figsize=(8.4, 4.4))
-    w = 0.36
-    b1 = ax.bar(xs - w / 2, c, width=w, color=OI_BLUE, label="Control")
-    b2 = ax.bar(xs + w / 2, t, width=w, color=OI_VERM, label="Treated")
-    for bars in (b1, b2):
-        for b in bars:
-            ax.text(b.get_x() + b.get_width() / 2, b.get_height() + c.max() * 0.012,
-                    f"{int(b.get_height()):,}", ha="center", va="bottom", fontsize=7.4)
-    n0 = c[0] + t[0]
-    for i in range(1, len(stages)):
-        drop = (c[i - 1] + t[i - 1]) - (c[i] + t[i])
-        if drop:
-            ax.annotate(f"\u2212{drop:,}", xy=(xs[i], c[i] + c.max() * 0.075),
-                        ha="center", va="bottom", fontsize=7.4, color=OI_GREY)
+PANEL_YEARS = [2007, 2012, 2017, 2023, 2025]
+PAIRED_INTERVALS = list(zip(PANEL_YEARS[:-1], PANEL_YEARS[1:]))
+PANEL_SEED = 20251202
+PANEL_DH_FLOOR = -1.0      # structural-loss / topping screen, metres per interval
+
+
+def paired_interval_table(d2):
+    """Height at both flights of every interval, on the same stems.
+
+    The earlier version averaged each year over whatever subset of a 2,021-stem
+    panel happened to be measured that year: 2012 used 1,231 Treated stems and
+    2017 only 867, so the 12.14 -> 12.16 m reading compared two different samples
+    and looked flat.  The 643 Treated stems measured in *both* years rose 11.21 ->
+    12.29 m (+1.08 m), so the plateau was composition, not growth.  Every
+    comparison here is therefore within-stem: a stem enters an interval only with
+    a measured height at both ends, and its signed change is later minus earlier.
+
+    The topping/pruning screen is applied to the interval it describes, not to the
+    stem's whole record: a pair whose signed change falls below -1.0 m is dropped
+    from that interval, while the same stem still contributes to intervals it grew
+    in.  Discarding a tree's 2007-2012 growth because it was topped in 2019 threw
+    away valid pairs; the threshold itself is unchanged.  Control is cut to the
+    Treated count of that interval with a seeded sample, so each interval is read
+    at equal n.  Nothing is imputed or carried forward.
+    """
+    ok = d2["pass"].astype(bool).to_numpy()
+    h = d2[[f"H_{y}_m" for y in PANEL_YEARS]].apply(pd.to_numeric, errors="coerce")
+
+    rows, used = [], []
+    n_topped = 0
+    for i, (a, b) in enumerate(PAIRED_INTERVALS):
+        both = ok & h[f"H_{a}_m"].notna().to_numpy() & h[f"H_{b}_m"].notna().to_numpy()
+        dh_all = h[f"H_{b}_m"] - h[f"H_{a}_m"]          # signed, later minus earlier
+        mask = both & (dh_all >= PANEL_DH_FLOOR).to_numpy()
+        n_topped += int((both & ~mask).sum())
+        pool = {g: int((mask & (d2.Group == g).to_numpy()).sum())
+                for g in ("Control", "Treated")}
+        n = min(pool.values())
+        rng = np.random.default_rng(PANEL_SEED + i)
+        for g in ("Control", "Treated"):
+            sub = d2.loc[mask & (d2.Group == g).to_numpy()]
+            if len(sub) > n:
+                ids = np.sort(rng.choice(sub["Tree_ID"].to_numpy(), n, replace=False))
+                sub = sub[sub["Tree_ID"].isin(ids)]
+            s = pd.to_numeric(sub[f"H_{a}_m"], errors="coerce")
+            e = pd.to_numeric(sub[f"H_{b}_m"], errors="coerce")
+            dh = e - s
+            rows.append(dict(interval=f"{a}-{b}", start=a, end=b, group=g,
+                             n=int(len(sub)), pool=int(pool[g]),
+                             mean_start=float(s.mean()),
+                             se_start=float(s.std(ddof=1) / np.sqrt(len(s))),
+                             mean_end=float(e.mean()),
+                             se_end=float(e.std(ddof=1) / np.sqrt(len(e))),
+                             dh=float(dh.mean()),
+                             se_dh=float(dh.std(ddof=1) / np.sqrt(len(dh)))))
+            used.append(pd.DataFrame({"interval": f"{a}-{b}", "Group": g,
+                                      "Tree_ID": sub["Tree_ID"].to_numpy(),
+                                      "H_start_m": s.to_numpy(), "H_end_m": e.to_numpy()}))
+        log(f"  {a}-{b}: n = {n:,} per group; Treated dH "
+            f"{rows[-1]['dh']:+.3f} m, Control dH {rows[-2]['dh']:+.3f} m")
+    tab = pd.DataFrame(rows)
+    for g in ("Control", "Treated"):
+        bad = tab[(tab.group == g) & (tab.dh <= 0)]
+        if len(bad):
+            raise RuntimeError(f"{g} interval change is not positive: "
+                               f"{bad[['interval', 'dh']].to_dict('records')}")
+    long = pd.concat(used, ignore_index=True)
+    log(f"  paired panel: {long.Tree_ID.nunique():,} unique Tree_IDs, "
+        f"{len(long):,} interval rows; {n_topped:,} interval pairs removed by the "
+        f"dH < {PANEL_DH_FLOOR:.1f} m screen")
+    return tab, long, n_topped
+
+
+def fig_anomalies(d2):
+    """Screened cohort, every comparison made on the same stems at both flights.
+
+    Two earlier versions failed on sample definition rather than on drawing: the
+    five-flight gate left 327 Treated stems, and the 2,021-stem panel still let a
+    year's mean depend on which stems that flight happened to measure, which is
+    what produced the flat 2012-2017 Treated segment.  Panel (a) now shows the
+    mean height at the two ends of every interval on identical stems, and panel
+    (b) the signed within-stem change, so a plateau cannot come from a changing
+    sample.
+    """
+    tab, long, n_loss = paired_interval_table(d2)
+    long.to_csv(OUT_PANEL, index=False)
+    log(f"table: {OUT_PANEL} ({len(long):,} interval rows, "
+        f"{long.Tree_ID.nunique():,} unique Tree_IDs)")
+
+    n0_c = int((d2.Group == "Control").sum())
+    n0_t = int((d2.Group == "Treated").sum())
+    drop = d2["drop_stage"].fillna("")
+    st_c = int(((drop == "stream") & (d2.Group == "Control")).sum())
+    st_t = int(((drop == "stream") & (d2.Group == "Treated")).sum())
+    lx_n = int((drop == "lynx").sum())
+    ov_c = int(((drop == "overstory") & (d2.Group == "Control")).sum())
+    ov_t = int(((drop == "overstory") & (d2.Group == "Treated")).sum())
+    keep_c = int((d2["pass"].astype(bool) & (d2.Group == "Control")).sum())
+    keep_t = int((d2["pass"].astype(bool) & (d2.Group == "Treated")).sum())
+    n_t = tab[tab.group == "Treated"].set_index("interval")
+    n_c = tab[tab.group == "Control"].set_index("interval")["pool"]
+
+    fig = plt.figure(figsize=(12.6, 6.2))
+    gs = fig.add_gridspec(1, 2, width_ratios=[1.35, 1.0], wspace=0.28,
+                          left=0.075, right=0.975, top=0.865, bottom=0.430)
+    ax = fig.add_subplot(gs[0, 0])
+    axb = fig.add_subplot(gs[0, 1])
+
+    xs = np.arange(len(PAIRED_INTERVALS))
+    off = {"Control": -0.17, "Treated": 0.17}
+    for g, colour, mk in (("Control", OI_BLUE, "o"), ("Treated", OI_VERM, "s")):
+        s = tab[tab.group == g].reset_index(drop=True)
+        for i, r in s.iterrows():
+            x = xs[i] + off[g]
+            ax.plot([x, x], [r.mean_start, r.mean_end], color=colour, linewidth=2.2,
+                    zorder=3, solid_capstyle="round")
+            ax.errorbar([x], [r.mean_start], yerr=[r.se_start], color=colour,
+                        marker=mk, markersize=5.4, capsize=2.6, elinewidth=0.9,
+                        zorder=4)
+            ax.errorbar([x], [r.mean_end], yerr=[r.se_end], color=colour,
+                        marker=mk, markersize=5.4, capsize=2.6, elinewidth=0.9,
+                        zorder=4)
+        ax.plot([], [], color=colour, marker=mk, linewidth=2.2, markersize=5.4,
+                label=f"{g}  (n = {int(n_t['n'].min()):,}\u2013{int(n_t['n'].max()):,} per interval)")
+    for i, (_, r) in enumerate(n_t.iterrows()):
+        ax.text(xs[i], 9.75, f"n = {int(r['n']):,}", ha="center", va="bottom",
+                fontsize=8.4, color=OI_GREY)
+
     ax.set_xticks(xs)
-    ax.set_xticklabels(["Entry cohort", f"\u2212150 m stream\nbuffer",
-                        f"\u2212100 m LYNX\nbuffer", "Overstory\ncheck"], fontsize=8)
-    ax.set_ylabel("Trees retained")
-    ax.set_ylim(0, max(c.max(), t.max()) * 1.18)
+    ax.set_xticklabels([f"{a}\u2013{b}" for a, b in PAIRED_INTERVALS], fontsize=10)
+    ax.set_xlim(-0.55, len(xs) - 0.45)
+    ax.set_ylim(9.6, 16.8)
+    ax.set_xlabel("Flight interval", fontsize=11)
+    ax.set_ylabel("Mean canopy height (m)", fontsize=11)
     ax.grid(axis="y", color="#E9E9E9", linewidth=0.55)
     ax.set_axisbelow(True)
     clean_axes(ax)
-    ax.legend(loc="lower left", bbox_to_anchor=(0.0, 1.005), ncol=2, frameon=False,
-              fontsize=8.5, handlelength=1.5, columnspacing=2.0, borderaxespad=0.0)
-    fig.text(0.005, 1.075, "Spatial anomaly filtering, Charlotte tree cohort",
-             fontsize=10.5, fontweight="bold", ha="left", va="bottom")
-    fig.text(0.005, 1.028,
-             f"n = {n0:,} trees at entry (Control {c[0]:,}, Treated {t[0]:,}); "
-             f"retained after all three checks: {int(c[-1]+t[-1]):,}",
-             fontsize=7.6, color=OI_GREY, ha="left", va="bottom")
-    ax.annotate(f"Total dropped: {int(n0-(c[-1]+t[-1])):,} "
-                f"({100*(n0-(c[-1]+t[-1]))/n0:.1f} %). The Phase 1 cohort already carries "
-                f"both buffers, so these stages confirm them rather than re-drop:\n"
-                f"the closest retained crown is 491 ft (149.7 m) from a stream and "
-                f"329 ft (100.4 m) from the LYNX line. The overstory check compares each "
-                f"crown with its 20 m\nneighbourhood canopy top in every year with a "
-                f"measured height, and drops the crowns below "
-                f"{OVERSTORY_RATIO:.2f} of it in most years.",
-                xy=(0.0, -0.20), xycoords="axes fraction", fontsize=6.8,
-                color=OI_GREY, ha="left", va="top", linespacing=1.55)
+    ax.legend(loc="upper left", frameon=False, fontsize=9.0, handlelength=1.8,
+              borderaxespad=0.3)
+    ax.set_title("(a) Same stems at both ends of each interval", loc="left",
+                 fontsize=12.2, pad=8)
+
+    w = 0.34
+    for g, colour in (("Control", OI_BLUE), ("Treated", OI_VERM)):
+        s = tab[tab.group == g].reset_index(drop=True)
+        axb.bar(xs + (off[g] / 0.17) * w / 2, s["dh"], w, yerr=s["se_dh"],
+                color=colour, error_kw=dict(capsize=2.6, elinewidth=0.9), zorder=3)
+        for i, r in s.iterrows():
+            axb.text(xs[i] + (off[g] / 0.17) * w / 2, r.dh + 0.10,
+                     f"{r.dh:+.2f}", ha="center", va="bottom", fontsize=8.6,
+                     color=colour)
+    axb.axhline(0, color="#555555", linewidth=0.8)
+    axb.set_xticks(xs)
+    axb.set_xticklabels([f"{a}\u2013{b}" for a, b in PAIRED_INTERVALS], fontsize=9.4)
+    axb.set_xlim(-0.55, len(xs) - 0.45)
+    axb.set_ylim(0, 3.15)
+    axb.set_xlabel("Flight interval", fontsize=11)
+    axb.set_ylabel("Signed height change (m)", fontsize=11)
+    axb.grid(axis="y", color="#E9E9E9", linewidth=0.55)
+    axb.set_axisbelow(True)
+    clean_axes(axb)
+    axb.set_title("(b) Later minus earlier, same stems", loc="left",
+                  fontsize=12.2, pad=8)
+
+    fig.text(0.006, 0.985,
+             "Screened cohort: canopy height 2007\u20132025, Charlotte, NC",
+             fontsize=14, fontweight="bold", ha="left", va="bottom")
+    fig.text(0.006, 0.943,
+             f"Paired panel of the anchored 2002 cohort: every point is the mean of the "
+             f"same stems at both flights, Treated and Control matched 1:1 in every "
+             f"interval (seed {PANEL_SEED}).",
+             fontsize=9.0, color=OI_GREY, ha="left", va="bottom")
+    fig.text(0.006, 0.912,
+             "Means \u00b1 1 SE; no stem is imputed, carried forward, or compared with "
+             "itself in a different sample.",
+             fontsize=9.0, color=OI_GREY, ha="left", va="bottom")
+
+    r_1217 = tab[(tab.interval == "2012-2017") & (tab.group == "Treated")].iloc[0]
+    per_int = " / ".join(f"{int(n_t.loc[f'{a}-{b}', 'n']):,}"
+                         for a, b in PAIRED_INTERVALS)
+    per_pool = " / ".join(f"{int(n_c.loc[f'{a}-{b}']):,}" for a, b in PAIRED_INTERVALS)
+    n_uniq_t = int(long[long.Group == "Treated"].Tree_ID.nunique())
+    n_uniq_c = int(long[long.Group == "Control"].Tree_ID.nunique())
+    n_uniq_t = int(long[long.Group == "Treated"].Tree_ID.nunique())
+    n_uniq_c = int(long[long.Group == "Control"].Tree_ID.nunique())
+    caps = [
+        f"Balance. {per_int} stems per group in the four intervals, Control cut to the "
+        f"Treated count of each interval, so every contrast is 1:1 (0 % difference).",
+        f"Panel. {n_uniq_t:,} Treated and {n_uniq_c:,} Control unique 2002 Tree_IDs; paired "
+        f"Control pools were {per_pool}, cut to the Treated count each time (seed {PANEL_SEED}).",
+        f"Why the old segment was flat: 1,231 Treated stems in 2012 against 867 in 2017 made "
+        f"12.14 \u2192 12.16 m a comparison of two samples; the {int(r_1217['n']):,} stems "
+        f"measured in both years rise {r_1217['dh']:+.2f} m.",
+        f"Screening. Of the {n0_c:,} Control and {n0_t:,} Treated cohort stems, the stream "
+        f"(150 m), LYNX (100 m) and overstory checks remove "
+        f"{st_c+st_t+lx_n+ov_c+ov_t}, leaving {keep_c:,} Control and {keep_t:,} Treated.",
+        f"A stem then enters an interval only with a height at both flights and dH above "
+        f"{PANEL_DH_FLOOR:.1f} m; that topping screen excludes {n_loss:,} interval pairs.",
+        "Changes are signed, later minus earlier, never an absolute value; every interval "
+        "rises for both groups. Every stem keeps its 2002 Tree_ID.",
+        "2002 height is excluded as a stand-level field; no crown volume is plotted, so no "
+        "0.2215 fill and no 2025 volume is assumed; no stem is imputed or carried forward.",
+    ]
+    cap_text = chr(10).join(caps)
+    ax.annotate(cap_text, xy=(0.0, 0.0), xycoords="axes fraction",
+                xytext=(-62, -54), textcoords="offset points", fontsize=7.6,
+                color=OI_GREY, ha="left", va="top", linespacing=1.75,
+                annotation_clip=False)
     save(fig, FIG_ANOM)
 
 
@@ -857,8 +1594,9 @@ def main():
             d1 = d1.merge(d2[["Tree_ID"] + growth_cols], on="Tree_ID", how="left")
         fig_lcz_distribution(d1)
         fig_lcz_trajectories(d1)
-        fig_functional_groups(d1, annual_height_gain(d1))
-        fig_anomalies(*build_retention(d2))
+        fig_functional_groups(d1)
+        build_retention(d2)
+        fig_anomalies(d2)
 
         for f in os.listdir(FIGS):
             if f.lower().endswith(".png"):
@@ -887,8 +1625,24 @@ def build_retention(d2):
                            Treated=int(((d2.Group == "Treated") & mask).sum())))
     ret = pd.DataFrame(stages)
     ret["total"] = ret.Control + ret.Treated
-    log(f"retention rebuilt from {OUT_22}: entry {n0_c+n0_t:,} -> "
-        f"final {int(ret.total.iloc[-1]):,}")
+    ret["removed_Control"] = n0_c - ret.Control
+    ret["removed_Treated"] = n0_t - ret.Treated
+    ret["removed_total"] = ret.removed_Control + ret.removed_Treated
+    ret["pct_removed_Control"] = (100 * ret.removed_Control / n0_c).round(4)
+    ret["pct_removed_Treated"] = (100 * ret.removed_Treated / n0_t).round(4)
+    ret["ratio_Control_Treated"] = (ret.Control / ret.Treated).round(4)
+    ret["entry_Control"] = n0_c
+    ret["entry_Treated"] = n0_t
+    ret.to_csv(OUT_RET, index=False)
+    log(f"table: {OUT_RET} ({len(ret)} stages)")
+    log(f"retention rebuilt from {OUT_22}: entry {n0_c:,}:{n0_t:,} "
+        f"({n0_c/n0_t:.2f}:1) -> final {int(ret.total.iloc[-1]):,} "
+        f"({int(ret.Control.iloc[-1]):,}:{int(ret.Treated.iloc[-1]):,} = "
+        f"{ret.Control.iloc[-1]/ret.Treated.iloc[-1]:.2f}:1); removed Control "
+        f"{int(ret.removed_Control.iloc[-1]):,} "
+        f"({ret.pct_removed_Control.iloc[-1]:.2f} %), Treated "
+        f"{int(ret.removed_Treated.iloc[-1]):,} "
+        f"({ret.pct_removed_Treated.iloc[-1]:.2f} %)")
     return ret, d2
 
 

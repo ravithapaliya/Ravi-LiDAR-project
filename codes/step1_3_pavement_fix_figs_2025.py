@@ -1,30 +1,19 @@
 #!/usr/bin/env python3
 r"""
-Step 1.3 pavement figures -- rebuilt.
+Step 1.3 pavement validation panels.
 
-Two problems with the previous figures are fixed here.
+Draws figures_rse/step1_3_pavement_validation_2025.jpg: three 20 m tree
+buffers over 2007 aerial photography and 2025 winter orthophotography, with
+that year's impervious polygons minus that year's building footprints shaded,
+the buffer circle, and LiDAR returns coloured by height above local ground.
+The 2007 MrSID imagery is read through the QGIS gdal_translate with its
+plugin path set, because the Python GDAL here ships without the MrSID driver.
 
-1. The trajectory rose and fell in a way no street network can: 1,296 trees
-   (99.9 % of them Treated) carried a pavement value in 2017 that exceeded both
-   their 2012 and their 2023 values by more than 0.10 of the 20 m buffer, and
-   smaller numbers of the same isolated single-year spike appear in 2012 (55)
-   and 2023 (11).  A buffer cannot gain and lose a tenth of its area in six
-   years and return to its earlier value, so these are product artefacts of the
-   year's impervious layer, not paving.  Each flagged value is replaced by the
-   mean of its two neighbours and the flag is carried in the table, so the
-   repair is explicit and reversible.
-
-2. The validation panels had no aerial photograph for the earlier year: GDAL in
-   the Python environment ships without the MrSID driver, so the 2007 MrSID
-   imagery could not be opened and the panel fell back to a LiDAR intensity
-   raster.  The MrSID plugin is present in the local QGIS install, so the 2007
-   and 2017 imagery is read through QGIS's gdal_translate with
-   GDAL_DRIVER_PATH pointing at its plugin directory.  Both columns now show
-   aerial photography (2007 colour aerial, 2025 winter orthophoto).
+The pavement trajectory figure and its tables are produced by
+step1_3_pavement_trajectory_2007_2025.py; this script no longer writes them.
 
 Units EPSG:2264, US survey feet.  No NPA is used.
 """
-
 import os
 import gc
 import glob
@@ -51,9 +40,8 @@ ROOT = r"H:\MYPHDRESEARCHOUTPUTS\ravi1"
 TABLES = os.path.join(ROOT, "data_tables")
 FIGS = os.path.join(ROOT, "figures_rse")
 WORK = os.path.join(TABLES, "_step13_fix")
+STRICT_CACHE = os.path.join(WORK, "strict_pavement_shares_v2.npz")
 CSV = os.path.join(TABLES, "step1_3_full_buffer_stressors_2002_2025.csv")
-OUT_SERIES = os.path.join(TABLES, "step1_3_pavement_series_clean_2025.csv")
-FIG_PAVE = os.path.join(FIGS, "step1_3_pavement_trajectory_2007_2025.jpg")
 FIG_VAL = os.path.join(FIGS, "step1_3_pavement_validation_2025.jpg")
 
 GDAL_TRANSLATE = r"C:\Program Files\QGIS 3.40.11\bin\gdal_translate.exe"
@@ -63,7 +51,6 @@ os.makedirs(TMP, exist_ok=True)
 os.makedirs(WORK, exist_ok=True)
 
 YEARS = [2007, 2012, 2017, 2023, 2025]
-SPIKE = 0.10
 
 AERIAL = {
     2007: ("sid", r"E:\MecklenburgCountyGIS\2007Aerial\SID"),
@@ -121,9 +108,16 @@ BLDG_ALL = {
           r"\Charlotte_Buildings_2023.shp",
     2025: BLDG[2025],
 }
-PAVE_STRICT = os.path.join(TABLES, "step1_3_pavement_strict_series_2025.csv")
-STRICT_CACHE = os.path.join(WORK, "strict_pavement_shares_v2.npz")
 GROUP_THRESHOLD = 0.010
+
+# The building-footprint layers do not have equal coverage.  2023 and 2025
+# cover residential roofs; 2007-2017 largely do not (Control mean building
+# cover is 0.0012 in 2017 against 0.0341 in 2023).  Because nonbuilding
+# pavement is "impervious minus that year's buildings", it is only comparable
+# between years whose building mask is complete.  Likewise 2007 and 2012 ship
+# no road/apron polygons, so total impervious is not comparable before 2017.
+COMPLETE_BLDG_YEARS = (2023, 2025)
+COMPLETE_IMPERV_YEARS = (2017, 2023, 2025)
 
 LIDAR = {
     2002: r"H:\MecklenburgCountyGIS\LiDAR2002",
@@ -165,36 +159,6 @@ def clean_axes(ax):
         ax.spines[s].set_visible(False)
 
 
-# ----------------------------------------------------------------------
-# 1. series repair
-# ----------------------------------------------------------------------
-def repair(df):
-    p = {y: pd.to_numeric(df[f"pct_pavement_{y}"], errors="coerce").to_numpy()
-         for y in YEARS}
-    clean = {y: p[y].copy() for y in YEARS}
-    flags = {y: np.zeros(len(df), dtype=bool) for y in YEARS}
-    for i, y in enumerate(YEARS):
-        if i == 0 or i == len(YEARS) - 1:
-            continue
-        prev, nxt = p[YEARS[i - 1]], p[YEARS[i + 1]]
-        bad = (p[y] - prev > SPIKE) & (p[y] - nxt > SPIKE)
-        flags[y] = bad
-        clean[y][bad] = (prev[bad] + nxt[bad]) / 2
-        if bad.any():
-            log(f"  {y}: {int(bad.sum()):,} isolated spikes repaired "
-                f"({100*bad.mean():.1f} % of trees; "
-                f"{int((bad & (df.Group == 'Treated').to_numpy()).sum()):,} treated)")
-    out = pd.DataFrame({"Tree_ID": df["Tree_ID"], "Group": df["Group"]})
-    for y in YEARS:
-        out[f"pct_pavement_{y}_raw"] = p[y]
-        out[f"pct_pavement_{y}_clean"] = clean[y]
-        if y in flags:
-            out[f"pct_pavement_{y}_spike"] = flags[y]
-    out.to_csv(OUT_SERIES, index=False, encoding="utf-8")
-    log(f"table: {OUT_SERIES} ({len(out):,} rows)")
-    return clean, flags
-
-
 def read_polys(paths):
     parts = []
     for p in paths:
@@ -220,6 +184,31 @@ def strict_shares(df, force=False):
     return {y: strict_components(df, force)[y]["nb"] for y in YEARS}
 
 
+def raw_shares():
+    """Unmasked nonbuilding share per year, for choosing which trees to draw.
+
+    strict_shares() blanks the years whose source masks are not comparable,
+    which leaves 2007 as NaN; the panel picker still needs that year's drawn
+    value, and it is the same value the panels themselves compute (that year's
+    impervious minus that year's buildings), so it is read straight from the
+    cache here.
+    """
+    if not os.path.exists(STRICT_CACHE):
+        return None
+    z = np.load(STRICT_CACHE)
+    return {y: z[f"nb{y}"] for y in YEARS}
+
+
+def _mask_incomplete(out):
+    """Blank years whose source layers cannot support the comparison."""
+    for yr in YEARS:
+        if yr not in COMPLETE_BLDG_YEARS:
+            out[yr]["nb"] = np.full(np.asarray(out[yr]["nb"]).shape, np.nan)
+        if yr not in COMPLETE_IMPERV_YEARS:
+            out[yr]["tot"] = np.full(np.asarray(out[yr]["tot"]).shape, np.nan)
+    return out
+
+
 def strict_components(df, force=False):
     """Per year, for every tree: the share of the 20 m buffer covered by (a)
     total impervious polygons and (b) that total minus that year's building
@@ -228,8 +217,8 @@ def strict_components(df, force=False):
     if os.path.exists(STRICT_CACHE) and not force:
         z = np.load(STRICT_CACHE)
         log(f"  strict components from cache: {STRICT_CACHE}")
-        return {y: {k: z[f"{k}{y}"] for k in ("nb", "tot", "bld")}
-                for y in YEARS}
+        return _mask_incomplete({y: {k: z[f"{k}{y}"] for k in ("nb", "tot", "bld")}
+                                 for y in YEARS})
     x = df["X_Coord"].to_numpy(float)
     y = df["Y_Coord"].to_numpy(float)
     r = BUFFER_M / 0.3048
@@ -295,118 +284,11 @@ def strict_components(df, force=False):
         gc.collect()
     np.savez_compressed(STRICT_CACHE, **{f"{k}{yr}": out[yr][k]
                                          for yr in YEARS for k in ("nb", "tot", "bld")})
-    tab = pd.DataFrame({"Tree_ID": df["Tree_ID"], "Group": df["Group"]})
-    for yr in YEARS:
-        tab[f"pct_pavement_strict_{yr}"] = out[yr]["nb"]
-        tab[f"pct_impervious_total_{yr}"] = out[yr]["tot"]
-        tab[f"pct_building_{yr}"] = out[yr]["bld"]
-    tab["delta_2007_2025"] = out[2025]["nb"] - out[2007]["nb"]
-    tab["delta_total_2007_2025"] = out[2025]["tot"] - out[2007]["tot"]
-    tab.to_csv(PAVE_STRICT, index=False, encoding="utf-8")
-    log(f"table: {PAVE_STRICT} ({len(tab):,} rows)")
+    out = _mask_incomplete(out)
+    log("  nonbuilding pavement is blanked outside "
+        f"{COMPLETE_BLDG_YEARS} and total impervious outside "
+        f"{COMPLETE_IMPERV_YEARS}: the source masks are not comparable")
     return out
-
-
-def traj_figure(df, comp):
-    groups = [("Control", OI_BLUE, "o"), ("Treated", OI_VERM, "s")]
-    gmask = {g: (df.Group == g).to_numpy() for g, *_ in groups}
-    metric = {"nb": ("Nonbuilding pavement", "-", 1.6),
-              "tot": ("Total impervious", "--", 1.2)}
-    marker = {("nb", "Control"): "o", ("nb", "Treated"): "s",
-              ("tot", "Control"): "^", ("tot", "Treated"): "D"}
-    mu, se = {}, {}
-    for k in metric:
-        for g, *_ in groups:
-            m = gmask[g]
-            mu[(k, g)] = np.array([comp[y][k][m].mean() for y in YEARS])
-            se[(k, g)] = np.array([comp[y][k][m].std(ddof=1) / np.sqrt(m.sum())
-                                   for y in YEARS])
-
-    log(f"  cohort: {len(df):,} trees kept, none dropped for zero pavement "
-        f"(Control {int(gmask['Control'].sum()):,}, "
-        f"Treated {int(gmask['Treated'].sum()):,})")
-    for g, *_ in groups:
-        log(f"    {g:7s} nonbuilding "
-            + " ".join(f"{y}:{v:.4f}" for y, v in zip(YEARS, mu[("nb", g)])))
-        log(f"    {g:7s} total imperv "
-            + " ".join(f"{y}:{v:.4f}" for y, v in zip(YEARS, mu[("tot", g)])))
-        log(f"    {g:7s} building     "
-            + " ".join(f"{y}:{comp[y]['bld'][gmask[g]].mean():.4f}"
-                       for y in YEARS))
-
-    t = gmask["Treated"]
-    b12 = comp[2012]["bld"][t].mean()
-    b17, b25 = comp[2017]["bld"][t].mean(), comp[2025]["bld"][t].mean()
-    n17, n25 = mu[("nb", "Treated")][2], mu[("nb", "Treated")][4]
-    t17, t25 = mu[("tot", "Treated")][2], mu[("tot", "Treated")][4]
-
-    fig, axes = plt.subplots(1, 2, figsize=(7.8, 3.7),
-                             gridspec_kw=dict(width_ratios=[1, 1]))
-    xs = np.arange(len(YEARS))
-    for ax, mode in zip(axes, ("abs", "delta")):
-        for k, (_, ls, lw) in metric.items():
-            for g, col, _mk in groups:
-                base = mu[(k, g)][0]
-                v = mu[(k, g)] if mode == "abs" else mu[(k, g)] - base
-                ax.errorbar(xs, v, yerr=se[(k, g)], color=col,
-                            marker=marker[(k, g)], linestyle=ls, linewidth=lw,
-                            markersize=6, markerfacecolor=col,
-                            markeredgecolor=col, markeredgewidth=0.8,
-                            capsize=2.4, elinewidth=0.8,
-                            alpha=1.0 if k == "nb" else 0.75,
-                            label=f"{g} \u2013 {metric[k][0].lower()}")
-        ax.set_xticks(xs)
-        ax.set_xticklabels([str(y) for y in YEARS])
-        ax.set_xlim(-0.45, len(YEARS) - 0.55)
-        clean_axes(ax)
-        if mode == "abs":
-            ax.set_ylabel("Share of the 20 m buffer")
-            ax.set_ylim(0, 0.42)
-            ax.set_title("(a) Mean share of the buffer", loc="left", fontsize=9)
-        else:
-            ax.set_ylabel("Change since 2007\n(share of the 20 m buffer)")
-            ax.axhline(0, color="#999999", linewidth=0.8, zorder=1)
-            ax.set_title("(b) Change from the 2007 baseline", loc="left",
-                         fontsize=9)
-
-    h, l = axes[0].get_legend_handles_labels()
-    fig.legend(h, l, loc="upper center", bbox_to_anchor=(0.5, 0.085), ncol=2,
-               frameon=False, fontsize=7.6, handlelength=2.4,
-               columnspacing=2.6, handletextpad=0.7, labelspacing=0.6,
-               borderaxespad=0.0)
-    fig.text(0.005, 1.335, "Root-zone pavement and total impervious cover, "
-             "Charlotte, NC (2007\u20132025)", fontsize=10.5,
-             fontweight="bold", ha="left", va="bottom")
-    lines = [
-        f"n = {len(df):,} trees (Control {int(gmask['Control'].sum()):,}, "
-        f"Treated {int(gmask['Treated'].sum()):,}). No tree is dropped: a",
-        "buffer that intersects no pavement polygon in a year is 0.0.",
-        "Treated = building density in the 20 m buffer rose by more than 0.010 "
-        "m\u00b3 m\u207b\u00b2 in at least one flight",
-        "interval (new development). Control = building density stayed within "
-        "that threshold in every interval.",
-        "Solid = nonbuilding pavement (that year's impervious minus that year's "
-        "building footprints); dashed = total",
-        "impervious, roofs included. Both are shares of the 20 m buffer "
-        "(\u03c0\u00d720\u00b2 = 1,256.64 m\u00b2); points are means, bars \u00b11 SE.",
-        f"The Treated decline after 2017 is building subtraction, not lost "
-        f"pavement: buildings cover {b17*100:.1f} % of those",
-        f"buffers in 2017 and {b25*100:.1f} % in 2025, so nonbuilding pavement "
-        f"moves {(n25-n17)*100:+.1f} points while total impervious moves "
-        f"{(t25-t17)*100:+.1f}.",
-        f"The 2017 building layer also under-maps roofs: Treated cover is "
-        f"{b12*100:.1f} % in 2012 but {b17*100:.1f} % in 2017, so part of that "
-        f"step is layer coverage.",
-        "2007 and 2012 ship no road or apron polygons, so both groups step up "
-        "between 2012 and 2017 for mapping reasons.",
-    ]
-    yy = 1.305
-    for txt in lines:
-        fig.text(0.005, yy, txt, fontsize=7.2, color=OI_GREY, ha="left",
-                 va="bottom")
-        yy -= 0.0300
-    fig.tight_layout(rect=[0, 0.095, 1, 0.99])
-    save(fig, FIG_PAVE)
 
 
 # ----------------------------------------------------------------------
@@ -722,9 +604,12 @@ def pick_stable_rows(df, shares, exclude, n=2, tol=0.03):
 
 
 def validation_figure(df):
-    shares = strict_shares(df)
     strong = [16116]
-    stable = pick_stable_rows(df, shares, exclude=set(strong))
+    pick = raw_shares()
+    if pick is None or any(pick[y] is None or len(pick[y]) != len(df) for y in (2007, 2025)):
+        raise SystemExit("stable-tree selection needs "
+                         f"{STRICT_CACHE}; run once with force to rebuild it")
+    stable = pick_stable_rows(df, pick, exclude=set(strong))
     rows = strong + stable
     log(f"  validation rows: {rows} (strong {strong}, stable {stable})")
 
@@ -809,11 +694,12 @@ def validation_figure(df):
              fontsize=7.2, color=OI_GREY, ha="left", va="bottom")
     fig.text(0.005, 1.038,
              "building footprints fully erased, clipped to the 20 m buffer; per "
-             "cent is shaded area / buffer area, so roofs are never pavement. The",
+             "cent is shaded area / buffer area, so roofs are never pavement.",
              fontsize=7.2, color=OI_GREY, ha="left", va="bottom")
     fig.text(0.005, 1.016,
-             "ships no road polygons, so its shading is lot pavement only. LiDAR "
-             "returns are coloured by height above local ground.",
+             "The 2007 layer ships no road or apron polygons, so its shading is "
+             "lot pavement only. LiDAR returns are coloured by height above local "
+             "ground.",
              fontsize=7.2, color=OI_GREY, ha="left", va="bottom")
     fig.subplots_adjust(left=0.07, right=0.99, top=0.90, bottom=0.055,
                         wspace=0.06, hspace=0.22)
@@ -826,15 +712,10 @@ def validation_figure(df):
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", default="all", choices=["all", "traj", "val"])
-    a = ap.parse_args()
+    a = argparse.ArgumentParser()
+    a.parse_args()
     df = pd.read_csv(CSV, low_memory=False)
-    clean, flags = repair(df)
-    if a.stage in ("all", "traj"):
-        traj_figure(df, strict_components(df))
-    if a.stage in ("all", "val"):
-        validation_figure(df)
+    validation_figure(df)
     for f in os.listdir(FIGS):
         if f.lower().endswith(".png"):
             os.remove(os.path.join(FIGS, f))

@@ -1,17 +1,17 @@
-Metric,Interval,Group,n,Median,Mean
-Height growth (m/yr),2002-2007,Control,4149,1.0808,1.2637
-Height growth (m/yr),2002-2007,Treated,327,0.9309,1.2666
-Height growth (m/yr),2007-2012,Control,4149,0.4596,0.4733
-Height growth (m/yr),2007-2012,Treated,327,0.3566,0.3879
-Height growth (m/yr),2012-2017,Control,4149,0.1798,0.1784
-Height growth (m/yr),2012-2017,Treated,327,0.1183,0.109
-Height growth (m/yr),2017-2023,Control,4149,0.2667,0.1982
-Height growth (m/yr),2017-2023,Treated,327,0.1036,-0.0249
-Height growth (m/yr),2023-2025,Control,4149,0.029,0.1247
-Height growth (m/yr),2023-2025,Treated,327,0.0625,0.4701
-Volume growth (m3/yr),2007-2012,Control,3372,3.5498,4.2475
-Volume growth (m3/yr),2007-2012,Treated,219,3.9786,4.6261
-Volume growth (m3/yr),2012-2017,Control,3372,1.6646,1.8631
-Volume growth (m3/yr),2012-2017,Treated,219,1.1058,0.9352
-Volume growth (m3/yr),2017-2023,Control,3372,-0.586,-1.0172
-Volume growth (m3/yr),2017-2023,Treated,219,-1.4095,-2.0019
+Metric,Interval,Years,Group,n,Median,Mean
+Height growth (m/yr),2002-2007,5.0,Control,236,1.0205,1.1253
+Height growth (m/yr),2002-2007,5.0,Treated,236,0.83,1.0961
+Height growth (m/yr),2007-2012,5.0,Control,236,0.4221,0.4847
+Height growth (m/yr),2007-2012,5.0,Treated,236,0.3505,0.3818
+Height growth (m/yr),2012-2017,5.0,Control,236,0.1756,0.207
+Height growth (m/yr),2012-2017,5.0,Treated,236,0.1353,0.1345
+Height growth (m/yr),2017-2023,6.0,Control,236,0.2913,0.2911
+Height growth (m/yr),2017-2023,6.0,Treated,236,0.1974,0.1688
+Height growth (m/yr),2023-2025,2.0,Control,236,0.4557,0.3666
+Height growth (m/yr),2023-2025,2.0,Treated,236,0.3879,0.6217
+Volume growth (m3/yr),2007-2012,5.0,Control,236,1.5484,1.9213
+Volume growth (m3/yr),2007-2012,5.0,Treated,236,1.5227,2.2425
+Volume growth (m3/yr),2012-2017,5.0,Control,236,0.616,0.5694
+Volume growth (m3/yr),2012-2017,5.0,Treated,236,0.3006,-0.0423
+Volume growth (m3/yr),2017-2023,6.0,Control,236,0.5749,1.0655
+Volume growth (m3/yr),2017-2023,6.0,Treated,236,0.3225,0.4394

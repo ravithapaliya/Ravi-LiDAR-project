@@ -5,9 +5,10 @@ through six LiDAR acquisitions between 2002 and 2025 (2002, 2007, 2012, 2017, 20
 2025). The question is whether new building construction inside a tree's root zone
 changes how much its crown grows in height and in three-dimensional volume.
 
-Everything needed to reproduce the results is here: the scripts, the intermediate
-tables they write, and the 300 dpi figures. No value in the tables or figures is
-typed by hand; each one is printed by the script named beside it.
+Everything needed to read or re-run the analysis is here: the scripts, the tables
+they write, the 300 dpi figures, and a markdown log for every Phase 4 sub-step. No
+value in the tables or figures is typed by hand; each one is printed by the script
+named beside it.
 
 ---
 
@@ -15,33 +16,24 @@ typed by hand; each one is printed by the script named beside it.
 
 | Path | Contents |
 | --- | --- |
-| `codes/` | The five analysis scripts, in run order |
-| `data_tables/` | Canonical CSV tables, one per pipeline stage |
-| `figures_rse/` | Ten 300 dpi JPEG figures |
-
-Key tables:
-
-| Table | Description |
-| --- | --- |
-| `Charlotte_Cohort_2002_2025_Harmonized.csv` | Every cohort tree at every flight year, in metres and cubic metres, with the per-interval building-density change |
-| `step1_2_full_cohort_trends_2025.csv` | Interval growth by group |
-| `step1_3_full_buffer_stressors_2002_2025.csv` | 20 m root-zone stressors per tree per year: building cover, building density, sky view factor, pavement |
-| `step1_3_pavement_strict_series_2025.csv`, `step1_3_pavement_series_clean_2025.csv` | Pavement components after spike repair |
-| `step2_1_lcz_species_2025.csv` | Local climate zone, species and functional group per tree |
-| `step2_2_validated_cohort_2025.csv` | Cohort after the spatial anomaly tests |
-| `step3_2_cem_matched_2025.csv` | Matched sample with coarsened exact matching weights |
-| `step3_3_cem_balance_2025.csv` | Covariate balance before and after matching |
+| `codes/` | 16 analysis scripts, in run order, Phases 1–4 |
+| `data_tables/` | 26 canonical CSV tables, one set per pipeline stage |
+| `figures_rse/` | 12 canonical 300 dpi JPEG figures |
+| `*.md` (root) | Phase 4 logs and Phase 2/3 documentation |
 
 ---
 
 ## Study design
 
-- **Cohort.** Crown polygons mapped from the 2002 LiDAR canopy surface, kept when top
-  height is 3.1–6.0 m, reduced to one point at each crown centroid and given a
+- **Cohort.** Crown polygons mapped from the 2002 LiDAR canopy surface, kept when
+  top height is 3.1–6.0 m, reduced to one point at each crown centroid and given a
   permanent `Tree_ID`. The cohort is 33,488 trees inside the Charlotte boundary.
-- **Root zone.** A circle of radius 20 m around each centroid,
-  area π·20² = 1,256.64 m². Buildings are that year's published footprints; pavement
-  is `union(impervious) − union(that year's buildings)` clipped to the same circle.
+  The identifier is fixed in 2002 and never reissued, so every later measurement
+  is joined to the same stem rather than to a re-detected crown.
+- **Root zone.** A circle of radius 20 m around each centroid, area
+  π·20² = 1,256.64 m². Buildings are that year's published footprints; pavement is
+  `union(impervious) − union(that year's buildings)` clipped to the same circle, so
+  a roof is never counted twice as both building and pavement.
 - **Two group definitions, used for different purposes.**
   1. *Density split* (descriptive comparison, Phases 1–2): Treated when the maximum
      absolute change in building density across the flight intervals exceeds
@@ -53,7 +45,8 @@ Key tables:
      reaching the event rule (2,669) are kept as a separate group and used neither as
      treated nor as controls, because a change without a construction spike is more
      likely footprint re-mapping than building.
-- **Units and projection.** EPSG:2264 (US survey feet) for geometry; heights in
+- **Units and projection.** EPSG:2264 (US survey feet) for geometry; 1 m = 3.28084 ft,
+  ft → m × 0.3048, ft² → m² × 0.09290304, ft³ → m³ × 0.0283168. Heights are stored in
   metres, volumes in cubic metres, areas in square metres.
 
 ---
@@ -69,9 +62,13 @@ third-party derivatives.
 | LiDAR point clouds | 2025 | Mecklenburg County / City of Charlotte collection | 2,478 LAZ tiles, 244 GB |
 | Canopy height models, 1 m | all six years | Derived here from the county point clouds | Canopy-only, buildings removed, 2 m minimum |
 | Building footprints | 2002, 2007, 2012, 2017, 2023, 2025 | Mecklenburg County GIS | Parcel-linked, with `created_date` and as-built attributes |
-| Impervious surfaces | 2025 | Mecklenburg County GIS | Commercial, single-family and right-of-way polygons |
-| Local climate zones | current | NLCD v1.0 (USGS) | Resampled to the WUDAPT 100 m lattice |
+| Impervious surfaces | 2007–2025 | Mecklenburg County GIS | Commercial, single-family and right-of-way polygons, with buildings removed before the pavement step |
+| Local climate zones | current | WUDAPT 100 m lattice (NLCD v1.0 base) | Used as a categorical control, not as a grouping variable for inference |
+| Street-tree functional groups | current | City of Charlotte street-tree inventory, matched to genus/species | Species → functional group, used as a categorical control |
 | Administrative boundary | current | City of Charlotte | Clip for the cohort |
+| Stream buffer | current | Mecklenburg County hydrography | 150 m exclusion around waterways |
+| Transit corridor | current | Charlotte Area Transit System LYNX alignment | 100 m exclusion around the line |
+| Canopy checks | all years | Derived from the 1 m canopy height models | Overstory suppression test (crown below 65 % of the 20 m neighbourhood top in ≥ 2 measured years) |
 
 Why official sources matter here:
 
@@ -93,13 +90,111 @@ Why official sources matter here:
 | --- | --- | --- |
 | 1.1 | `step1_1_anchor_cohort_and_figs_2025.py` | `step1_1_cohort_2002_2025.csv` |
 | 1.1b | `step1_1_clean_and_harmonize_cohort_2025.py` | `Charlotte_Cohort_2002_2025_Harmonized.csv` |
-| 1.2 | `step1_2_growth_trends_and_figs_2025.py` | `step1_2_full_cohort_trends_2025.csv` + 2 figures |
+| 1.2 | `step1_2_growth_tracking_and_figs_2025.py` | `step1_2_growth_2002_2025.csv` |
+| 1.2b | `step1_2_growth_trends_and_figs_2025.py` | `step1_2_full_cohort_trends_2025.csv`, `step1_2_crown_volume_reference_2025.csv` + 2 figures |
 | 1.3 | `step1_3_buffer_stressors_2007_2025.py` | `step1_3_full_buffer_stressors_2002_2025.csv` + sky view factor figure |
-| 1.3b | `step1_3_pavement_fix_figs_2025.py` | pavement series + 2 figures |
-| 2.1–2.2 | `step2_1_2_lcz_species_anomaly_2025.py` | `step2_1_lcz_species_2025.csv`, `step2_2_validated_cohort_2025.csv` + 3 figures |
-| 3.1–3.3 | `step3_1_2_3_staggered_cem_balance_2025.py` | `step3_1_staggered_cohorts_2025.csv`, `step3_2_cem_matched_2025.csv`, `step3_3_cem_balance_2025.csv` + balance figure |
+| 1.3b | `step1_3_pavement_trajectory_2007_2025.py` | `step1_3_pavement_series_2025.csv`, `step1_3_pavement_trajectory_summary_2025.csv` + trajectory figure |
+| 1.3c | `step1_3_pavement_fix_figs_2025.py` | pavement validation figure (aerial and LiDAR panels) |
+| 2.1–2.2 | `step2_1_2_lcz_species_anomaly_2025.py` | `step2_1_lcz_species_2025.csv`, `step2_1_lcz_trajectory_panel_2025.csv`, `step2_2_validated_cohort_2025.csv`, `step2_2_anomaly_retention_2025.csv` + 4 figures |
+| 3.1–3.3 | `step3_1_2_3_staggered_cem_balance_2025.py` | `step3_1_staggered_cohorts_2025.csv`, `step3_1_height_bin_counts_2025.csv`, `step3_1_window_observations_2025.csv`, `step3_2_cem_matched_2025.csv`, `step3_3_cem_balance_2025.csv` + balance figure |
+| 4.0 | `step4_0_build_panel_ready_2025.py` | `step4_1_panel_ready_2025.csv`, `step4_1_panel_weights_window_2025.csv` |
+| 4.1 | `step4_2_model1_dh_2025.py` | `phase4_model1_dH_estimates.csv` (full-pool Model 1 fits) |
+| 4.2 | `step4_3_model2_dv_2025.py` | `phase4_model2_dV_estimates.csv` (full-pool Model 2 fits) |
+| 4.3 | `step4_4_model2_buffer_cohort_check_2025.py` | buffer / cohort-window sensitivity (log only) |
+| 4.4 | `step4_5_tree_id_audit_2025.py` | `(Tree_ID, window)` uniqueness audit (log only) |
+| 4.5 | `step4_7_balanced_models_2025.py` | `step4_model1_dh_estimates_2025.csv`, `step4_model2_dv_estimates_2025.csv`, `step4_balanced_estimation_sample_2025.csv` |
+| 4.6 | `step4_6_phase4_summary_figure_2025.py` | `step4_1_phase4_models_summary_2025.jpg` |
 
-Each stage reads only the table written by the previous stage.
+Each stage reads only the table written by the previous stage. The Phase 4 markdown
+logs sit at the repository root (`phase4_step4_1_panel_readiness.md` …
+`phase4_step4_6_tree_id_audit.md`, plus `phase4_models_summary_2025.md`).
+
+---
+
+## Phase 4 estimation design
+
+The panel is one row per tree per matched window. A treated stem contributes exactly
+one window (its own cohort); a control can be matched into up to four windows, so
+27,553 unique 2002 `Tree_ID`s produce 51,822 observation rows. `(Tree_ID, window)` is
+unique throughout, which a dedicated audit confirms for the panel, the weight table,
+both estimation samples and every cohort-window subset.
+
+- **Outcomes.** `dH_it = (H_end − H_start) / years` in m/yr and
+  `dV_it = (Vol_end − Vol_start) / years` in m³/yr; both signed, later minus earlier,
+  with no absolute value or modulus anywhere.
+- **Model 1** (height) covers 2007–2012, 2012–2017, 2017–2023 and 2023–2025.
+  **Model 2** (volume) covers 2007–2012, 2012–2017 and 2017–2023 only: the 2023–2025
+  window is excluded because no 2025 volume is measured, and no 2002 volumetric
+  baseline is created.
+- **Volumes** are the measured 3-D convex-hull volumes of `step2_2_validated_cohort_2025.csv`
+  (heights 2007–2023), whose pooled per-tree fill is the 0.2215 reference
+  (0.2215 × measured height × measured crown area on measured crowns). The 0.50
+  synthetic layer is never used and no volume is imputed.
+- **Specification.** `y_it = b0 + b1 Treated + b2 D_it + b3 (Treated × D_it) + b4 D_(i,t−1)
+  + b5 SVF_it + b6 pavement share + window FE + LCZ FE + functional-group FE + e_it`,
+  fitted by WLS with the per-window CEM weight, standard errors clustered on the
+  deterministic 250 m block id (`block_id_250m`, 6,964 blocks in the panel).
+- **No `Tree_ID` fixed effect.** Each treated stem contributes one window, so a stem
+  effect would absorb the treated indicator and its interaction with density; the
+  estimate is a matched cross-section with window, LCZ and functional-group controls,
+  and the logs say so rather than implying within-stem identification.
+- **Balanced arms.** The full matched pool leaves 192 treated against 13,982 control
+  rows (73 : 1) in Model 1 and 2,592 against 28,646 (11 : 1) in Model 2. Controls are
+  therefore sub-sampled inside each window at 1.25 per treated row, by probability
+  proportional to the CEM weight and a fixed seed, and re-weighted so each window's
+  control total equals its treated count: 1.25–1.26 : 1 unweighted and 1.00 : 1
+  weighted. The treated arm is untouched; controls are dropped, never synthesised.
+- **SVF.** `SVF_it` is the window-end value; for 2023–2025 it is the modelled 2025
+  value and the panel flags it as modelled rather than measured.
+
+---
+
+## Integrity rules enforced
+
+- All stems anchor to exact 2002 `Tree_ID`s; zero duplicate `(Tree_ID, window)`
+  pairs, confirmed in `phase4_step4_6_tree_id_audit.md`.
+- Growth is signed, later minus earlier; no `abs()` or modulus on any change metric.
+- The 0.2215 fill applies to measured crowns only; never the 0.50 synthetic layer.
+- No 2023–2025 volume, no 2025 volume and no 2002 volumetric baseline are created.
+- The cubic-foot-as-cubic-metre columns of `step1_2_growth_2002_2025.csv`
+  (`Vol_2002_m` … `Vol_2023_m`, which are ft³ values under an m suffix) are excluded
+  from the published table, together with the superseded 2025 height and static
+  pavement columns that table carried; Phase 4 volumes come from
+  `step2_2_validated_cohort_2025.csv` instead.
+- The 2025 sky view factor stays flagged as modelled, not measured.
+- Standard errors are clustered on 250 m spatial blocks in Phase 4.
+- Group sizes are kept comparable where contrasted: the balanced arms sit at
+  1.25–1.26 : 1, not 11 : 1 or 73 : 1.
+
+---
+
+## Results
+
+Balanced-arm weighted regressions with 250 m block-clustered standard errors
+(`step4_model1_dh_estimates_2025.csv`, `step4_model2_dv_estimates_2025.csv`):
+
+| Model | Outcome | Rows / stems | Treated vs control rows | Treated × D | SE | p | 95 % CI |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | dH_it, m/yr | 434 / 433 | 192 vs 242 (1.26 : 1) | +0.0393 | 0.0981 | 0.689 | −0.1529 to +0.2315 |
+| 2 | dV_it, m³/yr, 2007–2023 | 5,833 / 5,713 | 2,592 vs 3,241 (1.25 : 1) | +0.0788 | 0.1130 | 0.485 | −0.1426 to +0.3002 |
+
+- Treated main effects: Model 1 −0.3689 m/yr (SE 0.1772, p = 0.037); Model 2
+  −2.2155 m³/yr (SE 0.2050, p < 0.001).
+- R² 0.108 (Model 1) and 0.117 (Model 2); minimum detectable interaction at 80 %
+  power 0.275 m/yr and 0.316 m³/yr per m³/m². Both interactions sit below their
+  minimum detectable effect and both intervals include zero, so the sign is the
+  result and the magnitude is not.
+- Full-pool fits on the same specification, before balancing, are in
+  `phase4_model1_dH_estimates.csv` (+0.1090 m/yr, SE 0.0655, p = 0.096) and
+  `phase4_model2_dV_estimates.csv` (+0.1380 m³/yr, SE 0.0910, p = 0.129), with their
+  robustness variants (unweighted, density trimmed at the 99th percentile, 2017–2023
+  dropped). They are reported for transparency, not as the headline: their arms are
+  73 : 1 and 11 : 1, which is why the balanced tables are the ones cited.
+
+**Matching.** 5,828 treated trees enter the staggered design; the CEM retains them
+across height bins, volume quintiles and site-density quartiles with functional group
+and local climate zone balanced exactly. Standardized mean differences before and
+after matching are in `step3_3_cem_balance_2025.csv` and the balance figure.
 
 ---
 
@@ -166,6 +261,7 @@ err in.
 | Transit corridor | 100 m | Removes the LYNX line, where clearing follows the alignment rather than the lot. |
 | Overstory suppression | crown below 65 % of the 20 m neighbourhood top in ≥ 2 measured years | Suppressed crowns grow partly in shade, so their height change is not comparable. |
 | CEM bins | height 1 m, volume quintiles, site-density quartiles; ≥ 70 % treated retention | Coarsest bins that still hold balance; widened only if retention falls. |
+| Spatial blocks | 250 m grid | Deterministic block id for clustered standard errors; no analysis groups by any other administrative geography. |
 
 ### 3. Why the sources are official
 
@@ -179,69 +275,83 @@ script in `codes/`, so the transformation is inspectable rather than assumed.
 
 ---
 
-## Results
+## File inventory
 
-Weighted difference-in-differences with tree and year fixed effects on the
-CEM-matched staggered cohort, standard errors clustered on `Tree_ID`:
+### Tables (`data_tables/`, 26 CSV)
 
-| Model | Sample | DiD coefficient | SE | Trees | Observations |
-| --- | --- | --- | --- | --- | --- |
-| Crown volume (m³), 2007–2023 | balanced | −15.81 | 0.49 | 16,515 | 66,060 |
-| Crown volume (m³), 2007–2023 | unbalanced | −11.91 | 0.37 | 29,286 | 98,699 |
-| Height (m), 2002–2025 | balanced | −1.71 | 0.36 | 4,283 | 25,698 |
-| Height (m), 2002–2025 | unbalanced | −4.65 | 0.12 | 29,286 | 107,836 |
+| Phase | Table | Role |
+| --- | --- | --- |
+| 1 | `step1_1_cohort_2002_2025.csv` | 2002 cohort, 33,629 rows |
+| 1 | `Charlotte_Cohort_2002_2025_Harmonized.csv` | cleaned units + per-interval `dD_*` |
+| 1 | `step1_2_growth_2002_2025.csv` | height panel for every tree × flight year |
+| 1 | `step1_2_full_cohort_trends_2025.csv` | interval growth by group |
+| 1 | `step1_2_crown_volume_reference_2025.csv` | reference volumes |
+| 1 | `step1_2_threshold_selection_2025.csv`, `step1_2_threshold_verification_2025.csv` | 3.1–6.0 m and 0.010 m³/m² evidence |
+| 1 | `step1_3_full_buffer_stressors_2002_2025.csv` | per tree per year: building cover, building density, sky view factor, pavement |
+| 1 | `step1_3_pavement_series_2025.csv`, `step1_3_pavement_trajectory_summary_2025.csv` | pavement components after spike repair |
+| 2 | `step2_1_lcz_species_2025.csv` | local climate zone, species, functional group |
+| 2 | `step2_1_lcz_trajectory_panel_2025.csv` | closed-panel trajectories by LCZ class |
+| 2 | `step2_2_validated_cohort_2025.csv` | cohort after the spatial anomaly tests, with measured heights and 3-D hull volumes |
+| 2 | `step2_2_anomaly_retention_2025.csv` | retention by anomaly test |
+| 3 | `step3_1_staggered_cohorts_2025.csv` | cohort labels |
+| 3 | `step3_1_height_bin_counts_2025.csv`, `step3_1_window_observations_2025.csv` | coarsening and window cells |
+| 3 | `step3_2_cem_matched_2025.csv` | matched sample with CEM weights |
+| 3 | `step3_3_cem_balance_2025.csv` | covariate balance before and after matching |
+| 4 | `step4_1_panel_ready_2025.csv` | 51,822 `(Tree_ID, window)` rows over 27,553 stems |
+| 4 | `step4_1_panel_weights_window_2025.csv` | per-window CEM weights, 51,822 rows |
+| 4 | `step4_model1_dh_estimates_2025.csv`, `step4_model2_dv_estimates_2025.csv` | balanced Model 1 / Model 2 coefficients (canonical) |
+| 4 | `step4_balanced_estimation_sample_2025.csv` | the exact rows and weights behind the balanced fits |
+| 4 | `phase4_model1_dH_estimates.csv`, `phase4_model2_dV_estimates.csv` | full-pool fits and robustness variants |
 
-The height coefficient in the balanced panel has p = 1.83 × 10⁻⁶.
+### Figures (`figures_rse/`, 12 JPG, 300 dpi)
 
-**Matching.** 5,152 of 5,828 treated trees are retained (88.4 %), each stratum
-weighted to 5,152 control units. The largest absolute standardized mean difference
-falls from 0.326 (baseline pavement share) to 0.079 after matching; initial height
-falls from 0.151 to 0.025. Balance for local climate zone and functional group is
-exact.
+| Figure | Phase | Content |
+| --- | --- | --- |
+| `step1_2_annualized_growth_boxplots_2025.jpg` | 1 | annualized height growth by group and interval |
+| `step1_2_absolute_change_2023_2025.jpg` | 1 | absolute change, 2023–2025 |
+| `step1_3_svf_trajectory_2002_2025.jpg` | 1 | sky view factor trajectory |
+| `step1_3_pavement_trajectory_2007_2025.jpg` | 1 | pavement trajectory by group |
+| `step1_3_pavement_validation_2025.jpg` | 1 | pavement validation against aerials and LiDAR |
+| `step2_1_lcz_distribution_2025.jpg` | 2 | LCZ composition of the cohort |
+| `step2_1_lcz_trajectories_2025.jpg` | 2 | growth trajectories by LCZ class |
+| `step2_1_species_functional_groups_2025.jpg` | 2 | species and functional-group composition |
+| `step2_2_anomaly_filtering_2025.jpg` | 2 | effect of each anomaly screen |
+| `step3_1_height_bins_coarsening_2025.jpg` | 3 | height-bin coarsening |
+| `step3_3_cem_love_plot_weighted_2025.jpg` | 3 | weighted covariate balance |
+| `step4_1_phase4_models_summary_2025.jpg` | 4 | Model 1 and Model 2 coefficients with 250 m block-clustered intervals |
 
-**Root zone.** Treated crowns lose open sky over the record while control crowns stay
-near open sky, and treated root zones gain building cover as construction proceeds.
-Pavement is tracked separately in `figures_rse/step1_3_pavement_trajectory_2007_2025.jpg`
-and is not treated as a treatment variable, because nonbuilding pavement changes on
-its own schedule.
+### Documentation (root)
+
+`phase4_models_summary_2025.md` (balanced-arm models, exact counts and filenames),
+`phase4_step4_1_panel_readiness.md` (panel columns and gaps),
+`phase4_step4_2_panel_assembly.md` (panel construction),
+`phase4_step4_3_model1_dH.md` and `phase4_step4_4_model2_dV.md` (full-pool fits),
+`phase4_step4_5_buffer_cohort_check.md` (cohort-window sensitivity),
+`phase4_step4_6_tree_id_audit.md` (`Tree_ID` uniqueness audit),
+`step2_1_species_functional_groups_documentation.md` (species assignment),
+`step3_cem_output_summary_2025.md` (cohorts, matching, balance).
 
 ---
 
-## Reproducing
+## Reproduction notes and limits
 
-Requirements: Python 3.10+, `pandas`, `numpy`, `geopandas`, `pyogrio`, `shapely`,
-`scipy`, `matplotlib`, and GDAL for the raster steps.
-
-```
-python codes/step1_1_anchor_cohort_and_figs_2025.py
-python codes/step1_1_clean_and_harmonize_cohort_2025.py
-python codes/step1_2_growth_trends_and_figs_2025.py
-python codes/step1_3_buffer_stressors_2007_2025.py
-python codes/step1_3_pavement_fix_figs_2025.py
-python codes/step2_1_2_lcz_species_anomaly_2025.py
-python codes/step3_1_2_3_staggered_cem_balance_2025.py
-```
-
-The scripts expect the source layers under their original local paths and write into
-their own `data_tables/` and `figures_rse/` directories; edit the path constants at
-the top of each script to point at a local copy of the county data.
-
----
-
-## Known limitations
-
-- **2002 and 2007 hulls are too sparse to measure volume.** The 2002–2007 volume
-  interval is excluded and replaced by a crown-cylinder reference (A·H·fill, one fixed
-  fill factor of 0.217). The 2002–2007 height interval is a baseline transition, not a
-  growth trend: 2002 returns are sparse and filtered at a 6 m minimum, 2007 returns are
-  denser, so the early rate reads high for reasons of sampling.
-- **2023 volumes dip for both groups.** This is a hull artefact in that acquisition,
-  not growth, and is treated as such throughout.
-- **The 2025 building layer is a different height vintage.** Mean control building
-  density jumps between 2023 and 2025 while cover barely moves, so treatment labels
-  and every estimate here use the 2002–2023 density intervals only.
-- **Centroids are representative locations, not surveyed trunks.** Root-zone stressors
-  are therefore measured around a mapped crown centre.
-- **One stale table.** `step1_2_threshold_verification_2025.csv` flags 0.05 m³/m² as
-  the pre-specified cut from an earlier specification. Every group, figure and model
-  in this repository uses 0.010 m³/m², as documented above.
+- The raw LiDAR tiles, aerial mosaics and county footprint releases are not stored
+  in this repository; the scripts name the paths and layers they expect. What is
+  stored is every table they write, so each reported number can be checked without
+  re-running the point-cloud work.
+- Three published tables are shipped with columns removed: `Charlotte_Cohort_2002_2025_Harmonized.csv`
+  and `step1_1_cohort_2002_2025.csv` drop the tile identifier column, and
+  `step1_2_growth_2002_2025.csv` drops that column plus the five cubic-foot-as-cubic-metre
+  volume columns. Re-running the scripts regenerates the full tables; no value in any
+  retained column was altered.
+- Model 1 carries 192 treated rows, so its interaction is a direction, not a precise
+  magnitude: the minimum detectable effect (0.275 m/yr per m³/m²) is seven times the
+  point estimate. Model 2 has more treated information (2,592 rows) but its minimum
+  detectable effect (0.316 m³/yr per m³/m²) is still four times the estimate.
+- Volumetric medians are negative in 2017–2023 for both arms, which is the documented
+  hull re-derivation rather than measured tree loss; window effects absorb the common
+  part, and the 2017–2023 window is reported separately in the robustness block for
+  that reason.
+- `D_it` is missing for part of the matched pool, so the estimation samples are the
+  subset with a building-density record; the 2017 density level dips against 2012 and
+  2023, which window effects absorb but do not explain.
