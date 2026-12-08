@@ -98,14 +98,20 @@ Why official sources matter here:
 | 2.1–2.2 | `step2_1_2_lcz_species_anomaly_2025.py` | `step2_1_lcz_species_2025.csv`, `step2_1_lcz_trajectory_panel_2025.csv`, `step2_2_validated_cohort_2025.csv`, `step2_2_anomaly_retention_2025.csv` + 4 figures |
 | 3.1–3.3 | `step3_1_2_3_staggered_cem_balance_2025.py` | `step3_1_staggered_cohorts_2025.csv`, `step3_1_height_bin_counts_2025.csv`, `step3_1_window_observations_2025.csv`, `step3_2_cem_matched_2025.csv`, `step3_3_cem_balance_2025.csv` + balance figure |
 | 4.0 | `step4_0_build_panel_ready_2025.py` | `step4_1_panel_ready_2025.csv`, `step4_1_panel_weights_window_2025.csv` |
-| 4.1 | `step4_2_model1_dh_2025.py` | `phase4_model1_dH_estimates.csv` (full-pool Model 1 fits) |
-| 4.2 | `step4_3_model2_dv_2025.py` | `phase4_model2_dV_estimates.csv` (full-pool Model 2 fits) |
-| 4.3 | `step4_4_model2_buffer_cohort_check_2025.py` | buffer / cohort-window sensitivity (log only) |
-| 4.4 | `step4_5_tree_id_audit_2025.py` | `(Tree_ID, window)` uniqueness audit (log only) |
-| 4.5 | `step4_7_balanced_models_2025.py` | `step4_model1_dh_estimates_2025.csv`, `step4_model2_dv_estimates_2025.csv`, `step4_balanced_estimation_sample_2025.csv` |
-| 4.6 | `step4_6_phase4_summary_figure_2025.py` | `step4_1_phase4_models_summary_2025.jpg` |
+| 4.2 | `step4_2_model1_dh_2025.py` | `phase4_model1_dH_estimates.csv` (full-pool Model 1 fits) |
+| 4.3 | `step4_3_model2_dv_2025.py` | `phase4_model2_dV_estimates.csv` (full-pool Model 2 fits) |
+| 4.4 | `step4_4_model2_buffer_cohort_check_2025.py` | `phase4_step4_5_buffer_cohort_check.md` (log only) |
+| 4.5 | `step4_5_tree_id_audit_2025.py` | `phase4_step4_6_tree_id_audit.md` (log only) |
+| 4.6 | `step4_7_balanced_models_2025.py` | `step4_model1_dh_estimates_2025.csv`, `step4_model2_dv_estimates_2025.csv`, `step4_balanced_estimation_sample_2025.csv` |
+| 4.7 | `step4_6_phase4_summary_figure_2025.py` | `figures_rse/step4_1_phase4_models_summary_2025.jpg` |
 
-Each stage reads only the table written by the previous stage. The Phase 4 markdown
+Each stage reads only the table written by the previous stage. Steps are numbered by
+execution order, not by filename: **4.6** estimates on the balanced samples with
+`step4_7_balanced_models_2025.py`, then **4.7** draws the summary figure with
+`step4_6_phase4_summary_figure_2025.py`, which reads the two estimate tables that 4.6
+wrote and recomputes nothing. The scripts' own docstrings still carry the older
+sub-step labels (4.3, 4.4, 4.5, 4.6, 4.8) and the file names are unchanged, because
+the tables, logs and figures are already published under them. The Phase 4 markdown
 logs sit at the repository root (`phase4_step4_1_panel_readiness.md` …
 `phase4_step4_6_tree_id_audit.md`, plus `phase4_models_summary_2025.md`).
 
@@ -421,7 +427,10 @@ m³ = ft³ × 0.0283168), and every growth rate is later minus earlier with no
   `Meck_CHM2023.tif`); `Mecklenburg_BHM_2025_1m.tif`; the five municipal
   impervious products; the six `Charlotte_Buildings_<year>.shp` releases; the
   per-flight LiDAR tiles; `Charlotte_Cohort_SVF_2002_2025.shp`; and the
-  impervious-surface metadata text probe.
+  impervious-surface metadata text probe. The `ByNPA` token inside the countywide
+  CHM file names, and the `QOL_NPA_Canopy_Summary...` file name read by step 1.2a,
+  are parts of those released product names only: no administrative subdivision is
+  read, matched, stratified or reported anywhere in this pipeline.
 - **Operations** an exact 20 m circle around each stem centre
   (65.6168 ft radius, 1,256.64 m² analytically, 1,254.62 m² as polygonised);
   non-building pavement = that year's impervious polygons unioned inside the
@@ -580,7 +589,7 @@ m³ = ft³ × 0.0283168), and every growth rate is later minus earlier with no
   stems) and `data_tables/step4_1_panel_weights_window_2025.csv` (51,822 rows,
   one per panel row, per-window weights summing to the stem weight).
 
-### Step 4.2 — Model 1, vertical growth (log sub-step 4.3) · `codes/step4_2_model1_dh_2025.py`
+### Step 4.2 — Model 1, vertical growth · `codes/step4_2_model1_dh_2025.py`
 
 - **Inputs** the panel and the per-window weight table.
 - **Operations** `dH_it = b0 + b1 Treated_i + b2 D_it + b3 (Treated_i × D_it) +
@@ -596,7 +605,7 @@ m³ = ft³ × 0.0283168), and every growth rate is later minus earlier with no
   (SE 0.0655, p = 0.096) on 73 : 1 arms, reported for transparency and not the
   headline.
 
-### Step 4.3 — Model 2, volumetric growth (log sub-step 4.4) · `codes/step4_3_model2_dv_2025.py`
+### Step 4.3 — Model 2, volumetric growth · `codes/step4_3_model2_dv_2025.py`
 
 - **Inputs** the panel and the per-window weight table, with `dV_it` taken from
   the validated cohort's measured hull volumes.
@@ -609,7 +618,7 @@ m³ = ft³ × 0.0283168), and every growth rate is later minus earlier with no
   `phase4_step4_4_model2_dV.md`. Full-pool interaction +0.1380 m³/yr per m³/m²
   (SE 0.0910, p = 0.129) on 11 : 1 arms.
 
-### Step 4.4 — 50 m availability check and cohort-window sensitivity (log sub-step 4.5) · `codes/step4_4_model2_buffer_cohort_check_2025.py`
+### Step 4.4 — 50 m availability check and cohort-window sensitivity · `codes/step4_4_model2_buffer_cohort_check_2025.py`
 
 - **Inputs** the panel, the Model 2 estimates and the Dbuild layer's attribute
   table.
@@ -623,7 +632,7 @@ m³ = ft³ × 0.0283168), and every growth rate is later minus earlier with no
   cohort window, plus one interaction per window.
 - **Outputs** `phase4_step4_5_buffer_cohort_check.md` (no table, no figure).
 
-### Step 4.5 — `Tree_ID` uniqueness audit (log sub-step 4.6) · `codes/step4_5_tree_id_audit_2025.py`
+### Step 4.5 — Tree_ID uniqueness audit · `codes/step4_5_tree_id_audit_2025.py`
 
 - **Inputs** the panel, the weight table, the CEM-matched table, the staggered
   cohort table and the validated cohort.
@@ -637,7 +646,7 @@ m³ = ft³ × 0.0283168), and every growth rate is later minus earlier with no
   matched stem ids (5,001 treated, 22,552 control), 51,822 rows, zero duplicate
   pairs.
 
-### Step 4.7 — balanced arms and the canonical estimates · `codes/step4_7_balanced_models_2025.py`
+### Step 4.6 — balanced arms and canonical estimates · `codes/step4_7_balanced_models_2025.py`
 
 - **Inputs** the panel and the per-window weight table.
 - **Operations** the full pool leaves 73 : 1 and 11 : 1 control-to-treated, so the
@@ -661,7 +670,7 @@ m³ = ft³ × 0.0283168), and every growth rate is later minus earlier with no
   p = 0.485, CI −0.1426 to +0.3002), treated main effect −2.2155, R² 0.1170,
   MDE 0.316; weighted sums are exactly 192/192 and 2,592/2,592.
 
-### Step 4.6 — the canonical Phase 4 figure · `codes/step4_6_phase4_summary_figure_2025.py`
+### Step 4.7 — canonical Phase 4 summary figure · `codes/step4_6_phase4_summary_figure_2025.py`
 
 - **Inputs** `step4_model1_dh_estimates_2025.csv` and
   `step4_model2_dv_estimates_2025.csv`, read directly.
@@ -671,8 +680,10 @@ m³ = ft³ × 0.0283168), and every growth rate is later minus earlier with no
   recomputed here. The canvas is 4380 × 2520 px at 300 dpi, RGB, white background,
   with margins checked for clipped labels.
 - **Outputs** `figures_rse/step4_1_phase4_models_summary_2025.jpg`, the only
-  canonical Phase 4 figure. Step 4.7 must run before it, because the figure reads
-  the two estimate tables that step writes.
+  canonical Phase 4 figure. **Step 4.6 must run before this step**: the figure reads
+  `data_tables/step4_model1_dh_estimates_2025.csv` and
+  `data_tables/step4_model2_dv_estimates_2025.csv`, the balanced estimates written
+  by `codes/step4_7_balanced_models_2025.py`, and recomputes nothing from the panel.
 
 A complete run leaves 26 CSVs in `data_tables/`, ten markdown logs at the
 repository root and 12 figures in `figures_rse/`, every figure a 300 dpi JPG with
